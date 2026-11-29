@@ -70,18 +70,21 @@ function wedgePath({ start, end }: Wedge) {
  *   edges, so it looks like it only just made it, or nearly slipped out.
  *   Otherwise it stops anywhere in the wedge.
  * - nearEdgeZone: how close "close" is, as a share of the wedge's width.
- * - minEdgeGap: it never stops nearer an edge than this (degrees), so which
- *   wedge it landed in is never in doubt.
+ * - minEdgeGap: it never stops nearer an edge than this, measured at the
+ *   pointer's tip in Figma pixels, so it can stop a pixel or two short of the
+ *   next wedge but never right on the line.
  */
 export const LANDING = {
   nearEdgeChance: 0.35,
   nearEdgeZone: 0.1,
-  minEdgeGap: 0.4,
+  minEdgeGap: 1,
 };
 
 function landingAngle({ start, end }: Wedge) {
   const width = end - start;
-  const gap = Math.min(LANDING.minEdgeGap, width * 0.1);
+  // The gap in degrees at the tip's distance from the middle. A tiny wedge
+  // (1% is under 4 degrees) keeps at least a quarter of itself either side.
+  const gap = Math.min(((LANDING.minEdgeGap / POINTER.tip) * 180) / Math.PI, width * 0.25);
   if (Math.random() < LANDING.nearEdgeChance) {
     // A near miss: just inside one edge or the other.
     const offset = gap + Math.random() * Math.max(0, width * LANDING.nearEdgeZone - gap);
