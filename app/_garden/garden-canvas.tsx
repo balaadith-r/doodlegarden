@@ -21,6 +21,7 @@ import { InventoryView } from "../_inventory/inventory-view";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import type { GardenItem } from "./garden-data";
 import { sameTile, tileCenter, tileDepth, tileKey, worldToTile, type GardenTile, type Point } from "./geometry";
+import { FenceLayer } from "./fence-layer";
 import { GridLayer } from "./grid-layer";
 import { pendingPlant, plantOnTile, stashTile, usePlacements } from "./layout";
 import { hintDismissedFlag } from "./stored-flag";
@@ -405,6 +406,7 @@ export function GardenCanvas() {
             it. A selected tile keeps its highlight; a mouse hover only shows
             while nothing is selected. */}
         <GridLayer highlight={isEditing ? (activeTile ?? hoverTile) : null} showLines={isEditing} />
+        <FenceLayer />
         <PlantLayer focusId={selectedItem?.id ?? null} items={items} placing={placingPlant !== null} />
       </div>
       {/* The space under a selected plant is kept free for things shown with it

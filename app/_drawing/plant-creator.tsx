@@ -222,21 +222,28 @@ export function PlantCreator() {
 
   const canCreate = hasInk(strokes) && name.trim().length > 0 && !creating;
 
+  // There is nothing to erase on an empty canvas, so emptying it (by erasing,
+  // undoing or clearing) also puts the pen back in hand.
+  function showDrawing(next: Stroke[]) {
+    setStrokes(next);
+    if (!hasInk(next)) setTool("pen");
+  }
+
   function commit(segments: Stroke[]) {
     setHistory((current) => [...current, strokes]);
-    setStrokes([...strokes, ...segments]);
+    showDrawing([...strokes, ...segments]);
   }
 
   function undo() {
     if (history.length === 0) return;
-    setStrokes(history[history.length - 1]);
+    showDrawing(history[history.length - 1]);
     setHistory(history.slice(0, -1));
   }
 
   function clear() {
     if (strokes.length === 0) return;
     setHistory((current) => [...current, strokes]);
-    setStrokes([]);
+    showDrawing([]);
   }
 
   // Next.js keeps this page's state when navigating away (Cache Components
@@ -292,7 +299,7 @@ export function PlantCreator() {
           aria-label="Eraser"
           aria-pressed={tool === "eraser"}
           className="creator-button creator-icon-button"
-          disabled={previewing}
+          disabled={previewing || !hasInk(strokes)}
           onClick={() => setTool(tool === "eraser" ? "pen" : "eraser")}
           type="button"
         >

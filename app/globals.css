@@ -1,8 +1,17 @@
 @import "tailwindcss";
 
 :root { --paper: #fff4e0; --ink: #3e3e3e; }
-* { box-sizing: border-box; }
+/* --rarity-cycle-speed: how long Ultra Legendary takes to go once round the
+   colour wheel, on its labels and its wheel wedge. Bigger is slower. */
+:root { --rarity-cycle-speed: 3s; }
+/* touch-action: no double-tap zoom anywhere (pinch zoom still works). The
+   garden and the drawing box set their own, stricter rule. */
+* { box-sizing: border-box; touch-action: manipulation; }
+/* No grey box flashing on whatever a phone taps; the pressed look below shows
+   the tap instead. */
+html { -webkit-tap-highlight-color: transparent; }
 html, body { min-height: 100%; margin: 0; }
+:where(button, a):active:not(:disabled, [aria-disabled="true"]) { opacity: 0.7; }
 body { background: var(--paper); color: var(--ink); }
 button { font: inherit; }
 .garden-home { background: var(--paper); border: 2px solid var(--ink); display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
@@ -61,6 +70,8 @@ button { font: inherit; }
 .garden-grid { color: var(--ink); overflow: visible; pointer-events: none; position: absolute; }
 .garden-grid-lines, .garden-grid-border { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1; }
 .garden-tile-highlight { fill: rgb(62 62 62 / 0.14); }
+/* The fence along the back edges, an SVG placed in world pixels. */
+.garden-fence { display: block; max-width: none; pointer-events: none; position: absolute; user-select: none; }
 .garden-plants { inset: 0; pointer-events: none; position: absolute; }
 /* Positioned by GardenCanvas so the art's anchor point sits on the tile centre. */
 .garden-plant { display: block; max-width: none; position: absolute; transition: opacity 0.2s ease; }
@@ -187,7 +198,7 @@ button { font: inherit; }
   83.33% { background-color: hsl(48 100% 55%); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rarity-ultra-legendary { animation: rarity-cycle 6s linear infinite; }
+  .rarity-ultra-legendary { animation: rarity-cycle var(--rarity-cycle-speed) linear infinite; }
 }
 /* Inventory page. Sizes follow the Figma frame (402px wide). Like Plant New it
    never scrolls: the grid shows as many cards as fit and pages the rest. */
@@ -318,7 +329,7 @@ button { font: inherit; }
   83.33% { fill: hsl(48 100% 55%); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rarity-fill-ultra-legendary { animation: rarity-cycle-fill 6s linear infinite; }
+  .rarity-fill-ultra-legendary { animation: rarity-cycle-fill var(--rarity-cycle-speed) linear infinite; }
 }
 
 /* A phone held sideways. Every page is laid out for an upright screen, and
@@ -337,4 +348,14 @@ button { font: inherit; }
   .reveal-layout { --u: min(1px, calc(100vw / 402)); }
   /* The inventory picker sits inside the garden, so it scrolls on its own. */
   .garden-picker { overflow-y: auto; }
+}
+
+/* Too narrow for the layouts (under 340px, such as the first iPhone SE or a
+   folded phone): a full-screen note instead of a cramped, broken page. */
+.too-small { display: none; }
+@media (max-width: 339px) {
+  .too-small { align-items: center; background: var(--paper); color: var(--ink); display: flex; flex-direction: column; font-family: var(--font-hand), cursive; gap: 10px; inset: 0; justify-content: center; padding: 24px; position: fixed; text-align: center; z-index: 100; }
+  .too-small p { margin: 0; }
+  .too-small-title { font-size: 36px; line-height: 1; }
+  .too-small-hint { font-size: 22px; line-height: 1.1; }
 }

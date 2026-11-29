@@ -1,3 +1,4 @@
+import { FENCE_BOUNDS } from "./fence-layer";
 import { GRID_BOUNDS, GRID_CENTER, type Point } from "./geometry";
 
 /**
@@ -13,17 +14,27 @@ export const MAX_SCALE = 3;
 // How far the camera may zoom out past the fitted (default) view. 1 would stop
 // at the default; 2 allows zooming out twice as far.
 const MAX_ZOOM_OUT = 2;
-// Nudges the grid down from the vertical centre of the canvas, in screen px.
+// Nudges the garden down from the vertical centre of the canvas, in screen px.
 // Increase to move the garden lower; set to 0 to centre it again.
 const GRID_OFFSET_Y = 24;
+
+// Everything the default view must show: the grid plus the fence rising
+// behind it and reaching a little past its sides.
+const SCENE = (() => {
+  const left = Math.min(GRID_BOUNDS.left, FENCE_BOUNDS.left);
+  const top = Math.min(GRID_BOUNDS.top, FENCE_BOUNDS.top);
+  const right = Math.max(GRID_BOUNDS.left + GRID_BOUNDS.width, FENCE_BOUNDS.left + FENCE_BOUNDS.width);
+  const bottom = Math.max(GRID_BOUNDS.top + GRID_BOUNDS.height, FENCE_BOUNDS.top + FENCE_BOUNDS.height);
+  return { width: right - left, height: bottom - top, centerY: (top + bottom) / 2 };
+})();
 
 export function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
 function fittedScale(size: Size) {
-  // The whole grid centred with a little breathing room around it.
-  const fit = Math.min(1, (size.width - 64) / GRID_BOUNDS.width, (size.height - 96) / GRID_BOUNDS.height);
+  // The whole garden, fence included, with a little breathing room around it.
+  const fit = Math.min(1, (size.width - 64) / SCENE.width, (size.height - 96) / SCENE.height);
   return clamp(fit, MIN_SCALE, MAX_SCALE);
 }
 
@@ -32,7 +43,10 @@ export function minScale(size: Size) {
 }
 
 export function fittedCamera(size: Size): Camera {
-  return { scale: fittedScale(size), x: 0, y: GRID_OFFSET_Y };
+  const scale = fittedScale(size);
+  // The camera places the grid's centre; move it down by however far the
+  // fence raises the middle of the scene, so grid and fence are centred together.
+  return { scale, x: 0, y: GRID_OFFSET_Y + (GRID_CENTER.y - SCENE.centerY) * scale };
 }
 
 // The pannable box is the fitted view scaled by MAX_ZOOM_OUT, with the grid

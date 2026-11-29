@@ -17,7 +17,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={handFont.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* Only shown on screens too narrow for the game (see globals.css). */}
+        <div className="too-small">
+          <p className="too-small-title">Window too small</p>
+          <p className="too-small-hint">Make it a little wider to keep gardening</p>
+        </div>
+      </body>
     </html>
   );
 }
