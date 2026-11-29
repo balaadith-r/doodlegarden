@@ -11,7 +11,7 @@ import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { formatShare, rarityEngine, rarityShares } from "./engine";
 import { pendingReveal } from "./pending-reveal";
 import { RARITY_LABELS, type Rarity } from "./rarity";
-import { RarityWheel, type SpinRequest } from "./rarity-wheel";
+import { RarityWheel, type LandingSpot, type SpinRequest } from "./rarity-wheel";
 
 // The drawing's frame in the Figma design.
 const PLANT_FRAME = { width: 136, height: 120 };
@@ -19,36 +19,42 @@ const PLANT_FRAME = { width: 136, height: 120 };
 /**
  * The landing celebration. Tweak these and test what feels right.
  *
- * - expandMs: how long the SPIN circle takes to grow over the whole wheel;
- *   the moment it covers it, circle and wheel vanish together.
  * - confettiMs: how long the confetti lasts, from the pop to fully faded.
  * - confettiPieces: how many bits of confetti burst out.
- * - confettiReach: how far from the middle they fly, at most, in Figma pixels.
+ * - confettiReach: how far past the SPIN circle's rim they fly, at most, in
+ *   Figma pixels.
  */
 export const CELEBRATION = {
-  expandMs: 400, 
-  confettiMs: 1100, 
-  confettiPieces: 80, 
-  confettiReach: 250, 
+  confettiMs: 1600, 
+  confettiPieces: 60, 
+  confettiReach: 110, 
 };
 
 /**
  * - ready: the wheel, waiting for SPIN.
  * - spinning: the pointer is going round.
- * - celebrating: it landed; confetti, You got, and the SPIN circle growing.
- * - done: only You got is left, as in the final design.
+ * - landed: the wheel stays, showing where it stopped; You got sits in the
+ *   SPIN circle and confetti bursts from its rim.
  */
-type Phase = "ready" | "spinning" | "celebrating" | "done";
+type Phase = "ready" | "spinning" | "landed";
+
+// The SPIN circle's radius in Figma pixels (it is 160 wide); confetti starts on it.
+const SPIN_RADIUS = 78;
 
 type ConfettiPiece = { id: number; style: CSSProperties };
 
-/** Bits of confetti, each with its own direction, distance, size and spin. */
+/**
+ * Bits of confetti, each with its own direction, distance, size and spin.
+ * Each starts on the SPIN circle's rim and flies outwards from there.
+ */
 function burstConfetti(): ConfettiPiece[] {
   return Array.from({ length: CELEBRATION.confettiPieces }, (_, id) => {
     const angle = Math.random() * Math.PI * 2;
-    const reach = CELEBRATION.confettiReach * (0.35 + Math.random() * 0.65);
+    const reach = SPIN_RADIUS + CELEBRATION.confettiReach * (0.35 + Math.random() * 0.65);
     const strip = Math.random() < 0.6;
     const vars = {
+      "--sx": `calc(${(Math.cos(angle) * SPIN_RADIUS).toFixed(1)} * var(--u))`,
+      "--sy": `calc(${(Math.sin(angle) * SPIN_RADIUS).toFixed(1)} * var(--u))`,
       "--dx": `calc(${(Math.cos(angle) * reach).toFixed(1)} * var(--u))`,
       "--dy": `calc(${(Math.sin(angle) * reach - 30).toFixed(1)} * var(--u))`,
       "--fall": `calc(${(40 + Math.random() * 60).toFixed(1)} * var(--u))`,
@@ -77,18 +83,20 @@ function burstConfetti(): ConfettiPiece[] {
  * (a new RevealRound), landing on whatever the admin bar chose.
  */
 export function RarityReveal({ plant }: { plant: InventoryPlant }) {
-  const [round, setRound] = useState<{ id: number; result: Rarity }>({ id: 0, result: plant.rarity });
+  const [round, setRound] = useState<{ id: number; result: Rarity; spot: LandingSpot }>({ id: 0, result: plant.rarity, spot: "random" });
 
   return (
     <section aria-labelledby="reveal-title" className="reveal">
-      <RevealRound key={round.id} plant={plant} result={round.result} />
-      {ADMIN_TOOLS ? <RevealAdminBar onReroll={(result) => setRound((current) => ({ id: current.id + 1, result }))} plant={plant} /> : null}
+      <RevealRound key={round.id} plant={plant} result={round.result} spot={round.spot} />
+      {ADMIN_TOOLS ? (
+        <RevealAdminBar onReroll={(result, spot) => setRound((current) => ({ id: current.id + 1, result, spot }))} plant={plant} />
+      ) : null}
     </section>
   );
 }
 
 /** One spin of the wheel, from SPIN to You got. */
-function RevealRound({ plant, result }: { plant: InventoryPlant; result: Rarity }) {
+function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: Rarity; spot: LandingSpot }) {
   const router = useRouter();
   const spinRef = useRef<HTMLButtonElement>(null);
   const proceedingRef = useRef(false);
@@ -100,7 +108,7 @@ function RevealRound({ plant, result }: { plant: InventoryPlant; result: Rarity 
   const [showOdds, setShowOdds] = useState(false);
   const odds = rarityEngine.odds;
   const shares = useMemo(() => rarityShares(odds), [odds]);
-  const landed = phase === "celebrating" || phase === "done";
+  const landed = phase === "landed";
 
   // Create's button is gone, so keyboard focus moves on to SPIN.
   useLayoutEffect(() => {
@@ -142,16 +150,10 @@ function RevealRound({ plant, result }: { plant: InventoryPlant; result: Rarity 
     // for players). Saved only once the pointer has stopped, so the plant
     // always ends up with exactly what was shown.
     if (ADMIN_TOOLS) applyAdminRarity(plant.id, result);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setPhase("done");
-      return;
-    }
-    setPhase("celebrating");
+    setPhase("landed");
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     setConfetti(burstConfetti());
-    timersRef.current.push(
-      window.setTimeout(() => setPhase("done"), CELEBRATION.expandMs),
-      window.setTimeout(() => setConfetti(null), CELEBRATION.confettiMs + 100),
-    );
+    timersRef.current.push(window.setTimeout(() => setConfetti(null), CELEBRATION.confettiMs + 100));
   }
 
   function proceed() {
@@ -160,7 +162,7 @@ function RevealRound({ plant, result }: { plant: InventoryPlant; result: Rarity 
     router.push("/");
   }
 
-  const timing = { "--expand-ms": `${CELEBRATION.expandMs}ms`, "--confetti-ms": `${CELEBRATION.confettiMs}ms` } as CSSProperties;
+  const timing = { "--confetti-ms": `${CELEBRATION.confettiMs}ms` } as CSSProperties;
 
   return (
     <div className="reveal-layout" style={timing}>
@@ -173,26 +175,23 @@ function RevealRound({ plant, result }: { plant: InventoryPlant; result: Rarity 
           plant rarity finder:
         </h1>
 
-        {/* The wheel and the SPIN circle over its middle. Once the circle has
-            grown over the wheel, both are gone and only You got is left. */}
-        {phase === "done" ? null : (
-          <>
-            <RarityWheel odds={odds} onStop={land} result={result} spin={spin} />
-            <button
-              aria-label="Spin the wheel"
-              className={`reveal-spin${pressed ? " is-pressed" : ""}${phase === "celebrating" ? " is-expanding" : ""}`}
-              disabled={phase !== "ready"}
-              onClick={startSpin}
-              ref={spinRef}
-              type="button"
-            >
-              <span aria-hidden className="reveal-spin-label">
-                SPIN
-              </span>
-            </button>
-          </>
-        )}
+        {/* The wheel and the SPIN circle over its middle. Both stay after the
+            landing, so the pointer still shows where it stopped. */}
+        <RarityWheel odds={odds} onStop={land} result={result} spin={spin} spot={spot} />
+        <button
+          aria-label="Spin the wheel"
+          className={`reveal-spin${pressed ? " is-pressed" : ""}${landed ? " is-landed" : ""}`}
+          disabled={phase !== "ready"}
+          onClick={startSpin}
+          ref={spinRef}
+          type="button"
+        >
+          <span aria-hidden className="reveal-spin-label">
+            SPIN
+          </span>
+        </button>
 
+        {/* You got, inside the SPIN circle, in place of SPIN. */}
         <div aria-live="polite" className="reveal-got-area">
           {landed ? (
             <p className="reveal-got">

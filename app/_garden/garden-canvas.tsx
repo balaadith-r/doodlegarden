@@ -108,9 +108,9 @@ function PlantSprite({ item, dimmed }: { item: GardenItem; dimmed: boolean }) {
 /**
  * The selected plant's name, on its rarity colour, and its owner, just under
  * the plant's drawing box. They live in the world so they follow the plant.
- * At the starting view they are the size of the owner line on an inventory
- * card (20px); zoomed out they stay that size, zoomed in they grow with the
- * plant (see .garden-tags).
+ * They are sized to the garden: 20px (the owner line on an inventory card)
+ * at full size, so they keep the same size next to the plants on any screen,
+ * with a readable minimum (see .garden-tags).
  */
 function PlantTags({ item, plant }: { item: GardenItem; plant: InventoryPlant }) {
   const origin = spriteOrigin(item);

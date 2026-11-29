@@ -69,25 +69,35 @@ function wedgePath({ start, end }: Wedge) {
  * - nearEdgeChance: how often (0 to 1) it stops close to one of the wedge's
  *   edges, so it looks like it only just made it, or nearly slipped out.
  *   Otherwise it stops anywhere in the wedge.
- * - nearEdgeZone: how close "close" is, as a share of the wedge's width.
+ * - nearEdgeZone: how close "close" is: within this many Figma pixels of the
+ *   edge, measured at the pointer's tip (never more than a quarter of the
+ *   wedge, for the small ones).
  * - minEdgeGap: it never stops nearer an edge than this, measured at the
  *   pointer's tip in Figma pixels, so it can stop a pixel or two short of the
  *   next wedge but never right on the line.
  */
 export const LANDING = {
   nearEdgeChance: 0.35,
-  nearEdgeZone: 0.1,
+  nearEdgeZone: 8,
   minEdgeGap: 1,
 };
 
-function landingAngle({ start, end }: Wedge) {
+/**
+ * Where in the wedge to land: "random" is the normal mix above. The admin
+ * tools can force "edge" (always a close call) or "middle" (dead centre-ish).
+ */
+export type LandingSpot = "random" | "edge" | "middle";
+
+function landingAngle({ start, end }: Wedge, spot: LandingSpot) {
   const width = end - start;
   // The gap in degrees at the tip's distance from the middle. A tiny wedge
   // (1% is under 4 degrees) keeps at least a quarter of itself either side.
   const gap = Math.min(((LANDING.minEdgeGap / POINTER.tip) * 180) / Math.PI, width * 0.25);
-  if (Math.random() < LANDING.nearEdgeChance) {
+  if (spot === "middle") return start + width / 2 + (Math.random() - 0.5) * width * 0.2;
+  if (spot === "edge" || Math.random() < LANDING.nearEdgeChance) {
     // A near miss: just inside one edge or the other.
-    const offset = gap + Math.random() * Math.max(0, width * LANDING.nearEdgeZone - gap);
+    const zone = Math.min(((LANDING.nearEdgeZone / POINTER.tip) * 180) / Math.PI, width * 0.25);
+    const offset = gap + Math.random() * Math.max(0, zone - gap);
     return Math.random() < 0.5 ? start + offset : end - offset;
   }
   return start + gap + Math.random() * (width - gap * 2);
@@ -99,7 +109,19 @@ function landingAngle({ start, end }: Wedge) {
  * spin starts; the spin only reveals it. Each new `spin` request starts the
  * hand from wherever it is, so skip can take over a spin already running.
  */
-export function RarityWheel({ odds, result, spin, onStop }: { odds: RarityOdds; result: Rarity; spin: SpinRequest | null; onStop: () => void }) {
+export function RarityWheel({
+  odds,
+  result,
+  spin,
+  onStop,
+  spot = "random",
+}: {
+  odds: RarityOdds;
+  result: Rarity;
+  spin: SpinRequest | null;
+  onStop: () => void;
+  spot?: LandingSpot;
+}) {
   const handRef = useRef<SVGGElement>(null);
   const angleRef = useRef(0);
   const targetRef = useRef<number | null>(null);
@@ -128,7 +150,7 @@ export function RarityWheel({ odds, result, spin, onStop }: { odds: RarityOdds; 
       return;
     }
 
-    targetRef.current ??= landingAngle(wedge);
+    targetRef.current ??= landingAngle(wedge, spot);
     const target = targetRef.current;
     const settings: SpinSettings = SPIN_SPEEDS[spin.speed];
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -154,7 +176,7 @@ export function RarityWheel({ odds, result, spin, onStop }: { odds: RarityOdds; 
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [spin, slices, result]);
+  }, [spin, slices, result, spot]);
 
   return (
     <svg aria-hidden className="reveal-wheel" viewBox={`0 0 ${SIZE} ${SIZE}`}>
