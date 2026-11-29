@@ -278,17 +278,17 @@ button { font: inherit; }
    everything is centred except the info button, the odds and skip. */
 .reveal { container-type: size; flex: 1; font-family: var(--font-hand), cursive; min-height: 0; position: relative; }
 /* The content (from the plant's top, 27 down the frame, to Proceed's bottom,
-   674) is centred in the space under the header, so the gaps above and below
+   645.5) is centred in the space under the header, so the gaps above and below
    match on any screen. Two knobs: --zoom enlarges everything together around
    that centre, and --shift nudges it down (negative: up), in Figma pixels. */
-.reveal-layout { --u: min(1px, calc(100cqw / 402), calc(100cqh / 771)); --zoom: 1.08; --shift: 0; height: calc(771 * var(--u)); left: 50%; position: absolute; scale: var(--zoom); top: calc(50% + (var(--shift) - 350.5) * var(--u)); transform-origin: 50% calc(350.5 * var(--u)); translate: -50% 0; width: calc(402 * var(--u)); }
+.reveal-layout { --u: min(1px, calc(100cqw / 402), calc(100cqh / 771)); --zoom: 1.08; --shift: 0; height: calc(771 * var(--u)); left: 50%; position: absolute; scale: var(--zoom); top: calc(50% + (var(--shift) - 336.25) * var(--u)); transform-origin: 50% calc(336.25 * var(--u)); translate: -50% 0; width: calc(402 * var(--u)); }
 .reveal-layout > * { position: absolute; }
 .reveal button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .reveal-plant { height: calc(120 * var(--u)); left: calc(133 * var(--u)); top: calc(27 * var(--u)); width: calc(136 * var(--u)); }
 .reveal-plant-art { display: block; max-width: none; pointer-events: none; position: absolute; }
-.reveal-title { font-size: calc(36 * var(--u)); font-weight: 400; left: 0; line-height: 1; margin: 0; right: 0; text-align: center; top: calc(164 * var(--u)); white-space: nowrap; }
-.reveal-wheel { color: var(--ink); height: calc(320 * var(--u)); left: calc(41 * var(--u)); overflow: visible; top: calc(212 * var(--u)); width: calc(320 * var(--u)); }
-.reveal-info { background: none; border: 0; color: var(--ink); cursor: pointer; height: calc(17.873 * var(--u)); left: calc(33 * var(--u)); padding: 0; top: calc(219.5 * var(--u)); width: calc(17.214 * var(--u)); }
+.reveal-title { font-size: calc(36 * var(--u)); font-weight: 400; left: 0; line-height: 1; margin: 0; right: 0; text-align: center; top: calc(168 * var(--u)); white-space: nowrap; }
+.reveal-wheel { color: var(--ink); height: calc(320 * var(--u)); left: calc(41 * var(--u)); overflow: visible; top: calc(237 * var(--u)); width: calc(320 * var(--u)); }
+.reveal-info { background: none; border: 0; color: var(--ink); cursor: pointer; height: calc(17.873 * var(--u)); left: calc(33 * var(--u)); padding: 0; top: calc(221 * var(--u)); width: calc(17.214 * var(--u)); }
 /* A bigger area to tap than the small ring shows. */
 .reveal-info::after { content: ""; inset: calc(-10 * var(--u)); position: absolute; }
 .reveal-info-ring { height: 105.6%; left: -2.9%; max-width: none; position: absolute; top: -2.8%; width: 105.8%; }
@@ -299,20 +299,43 @@ button { font: inherit; }
    wheel's corner. It
    is the first design's box scaled up by --k (sizes inside are that design's
    numbers), so changing --k resizes the whole box and its text together. */
-.reveal-odds { --k: 1.67; --s: calc(var(--k) * var(--u)); background: var(--paper); border: var(--s) solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; height: calc(119 * var(--s)); left: calc(31 * var(--u)); padding: 0; text-align: left; top: calc(244 * var(--u)); width: calc(111 * var(--s)); z-index: 2; }
+.reveal-odds { --k: 1.67; --s: calc(var(--k) * var(--u)); background: var(--paper); border: var(--s) solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; height: calc(119 * var(--s)); left: calc(31 * var(--u)); padding: 0; text-align: left; top: calc(244 * var(--u)); width: calc(111 * var(--s)); z-index: 4; }
 .reveal-odds-title { font-size: calc(14 * var(--s)); left: calc(4 * var(--s)); line-height: 1; position: absolute; top: calc(5 * var(--s)); }
 .reveal-odds-list { display: flex; flex-direction: column; font-size: calc(16 * var(--s)); left: calc(5 * var(--s)); position: absolute; top: calc(25 * var(--s)); }
 .reveal-odds-row { align-items: baseline; display: flex; gap: calc(9 * var(--s)); height: calc(15 * var(--s)); line-height: 1; padding-top: calc(2 * var(--s)); white-space: nowrap; }
 .reveal-button { align-items: center; background: var(--paper); border: calc(1 * var(--u)) solid var(--ink); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; justify-content: center; line-height: 1; padding: 0.26em 0 0; }
 .reveal-button:disabled { cursor: default; opacity: 0.4; }
-.reveal-skip { font-size: calc(18 * var(--u)); height: calc(24 * var(--u)); left: calc(340 * var(--u)); top: calc(229 * var(--u)); width: calc(38 * var(--u)); }
+.reveal-skip { font-size: calc(26 * var(--u)); height: calc(37 * var(--u)); left: calc(326 * var(--u)); top: calc(212 * var(--u)); width: calc(52 * var(--u)); }
 .reveal-skip::after { content: ""; inset: calc(-10 * var(--u)) calc(-8 * var(--u)); position: absolute; }
-/* ROLL has the design's double border. Once pressed it greys out and shrinks
-   a little, like a button held down, until the hand lands. */
-.reveal-roll { box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--paper), inset 0 0 0 calc(4 * var(--u)) var(--ink); font-size: calc(34 * var(--u)); height: calc(58 * var(--u)); left: calc(136.5 * var(--u)); top: calc(553 * var(--u)); transition: opacity 0.15s ease, scale 0.15s ease; width: calc(129 * var(--u)); }
-.reveal-roll:disabled { scale: 0.92; }
-.reveal-result { font-size: calc(40 * var(--u)); left: 0; line-height: 1; margin: 0; right: 0; text-align: center; top: calc(563 * var(--u)); white-space: nowrap; }
-.reveal-proceed { font-size: calc(24 * var(--u)); height: calc(36 * var(--u)); left: calc(166 * var(--u)); top: calc(638 * var(--u)); width: calc(70 * var(--u)); }
+.reveal-proceed { font-size: calc(40 * var(--u)); height: calc(52 * var(--u)); left: calc(135 * var(--u)); top: calc(593.5 * var(--u)); width: calc(132 * var(--u)); }
+/* SPIN: the paper-coloured circle over the middle of the wheel, with a soft
+   shadow all round like the cards. Pressing it dips it smaller and back. When
+   the pointer lands it grows over the whole wheel (--expand-ms, set from
+   CELEBRATION in rarity-reveal.tsx), then vanishes with it. */
+.reveal-spin { align-items: center; background: var(--paper); border: calc(3 * var(--u)) solid var(--ink); border-radius: 50%; box-shadow: 0 0 calc(6 * var(--u)) rgb(0 0 0 / 0.25); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; font-size: calc(46 * var(--u)); height: calc(160 * var(--u)); justify-content: center; left: calc(201 * var(--u)); line-height: 1; padding: 0.26em 0 0; top: calc(397 * var(--u)); translate: -50% -50%; width: calc(160 * var(--u)); z-index: 1; }
+.reveal-spin:disabled { cursor: default; }
+.reveal-spin.is-pressed { animation: reveal-press 0.25s ease; }
+.reveal-spin.is-expanding { animation: reveal-expand var(--expand-ms) cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.reveal-spin-label { transition: opacity 0.12s ease; }
+.reveal-spin.is-expanding .reveal-spin-label { opacity: 0; }
+@keyframes reveal-press { 50% { scale: 0.9; } }
+@keyframes reveal-expand { to { height: calc(314 * var(--u)); width: calc(314 * var(--u)); } }
+/* You got, popping up where the wheel was, under the confetti. */
+.reveal-got-area { left: 0; right: 0; top: calc(334 * var(--u)); z-index: 2; }
+.reveal-got { align-items: center; animation: reveal-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; display: flex; flex-direction: column; font-size: calc(38 * var(--u)); gap: calc(8 * var(--u)); line-height: 1; margin: 0; text-align: center; }
+@keyframes reveal-pop { from { opacity: 0; scale: 0.4; } }
+/* Confetti in the text colour, bursting from the middle of the wheel: a quick
+   pop outwards, then each bit falls a little and fades (--confetti-ms). */
+.reveal-confetti { height: 0; left: calc(201 * var(--u)); pointer-events: none; top: calc(397 * var(--u)); width: 0; z-index: 3; }
+.reveal-confetti-piece { animation: confetti-burst var(--confetti-ms) both; background: var(--ink); left: 0; position: absolute; top: 0; }
+@keyframes confetti-burst {
+  0% { animation-timing-function: cubic-bezier(0.1, 0.9, 0.3, 1); opacity: 1; transform: translate(-50%, -50%) rotate(0deg) scale(0.4); }
+  35% { animation-timing-function: ease-in; opacity: 1; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--spin)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx) * 1.15), calc(-50% + var(--dy) + var(--fall))) rotate(calc(var(--spin) * 2)) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal-spin, .reveal-got { animation: none; }
+}
 /* Wheel wedges in the rarity colours. Ultra Legendary cycles like its swatch. */
 .rarity-fill-abysmal { fill: var(--rarity-abysmal); }
 .rarity-fill-common { fill: var(--rarity-common); }

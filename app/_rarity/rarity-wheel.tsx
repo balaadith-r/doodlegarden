@@ -19,24 +19,22 @@ type SpinSettings = {
  *   faster and crawl for longer at the end, which is where the suspense is.
  */
 export const SPIN_SPEEDS = {
-  /** Pressing ROLL: the full build-up. */
+  /** Pressing SPIN: the full build-up. */
   roll: { durationMs: 5200, turns: 5, slowdown: 4 },
-  /** Pressing skip: the same spin, just very quick. */
-  skip: { durationMs: 700, turns: 1, slowdown: 2 },
+  /** Pressing skip: no spin at all, the pointer jumps straight to its spot. */
+  skip: { durationMs: 0, turns: 0, slowdown: 1 },
 } satisfies Record<string, SpinSettings>;
 
 export type SpinRequest = { speed: keyof typeof SPIN_SPEEDS; id: number };
 
-// Sizes in Figma pixels: a 312-wide circle with a 3.2 outline, and a hand that
-// points right (3 o'clock) at rest, its arrow tip just inside the outline.
+// Sizes in Figma pixels: a 312-wide circle with a 3.2 outline. The pointer is
+// a triangle on the rim of the SPIN circle (160 wide, laid over the middle),
+// pointing right (3 o'clock) at rest. Its base tucks just under that circle.
 const SIZE = 320;
 const CENTER = SIZE / 2;
 const RADIUS = 154.4;
 const OUTLINE_WIDTH = 3.2;
-const HAND_WIDTH = 2.7;
-const ARROW = { length: 9, halfWidth: 3.6 };
-const HAND_TIP = CENTER + RADIUS - OUTLINE_WIDTH / 2 - 1;
-const LINE_COLOR = "#828282";
+const POINTER = { base: 78, tip: 98, halfWidth: 12.5 };
 
 /** One tier's slice, in degrees clockwise from 3 o'clock. */
 type Wedge = { rarity: Rarity; start: number; end: number };
@@ -73,7 +71,7 @@ function landingAngle({ start, end }: Wedge) {
 
 /**
  * The odds as a pie, one coloured wedge per tier sized by its chance, and a
- * hand that spins and lands on `result`. The result is decided before the
+ * triangle pointer that circles the middle and lands on `result`. The result is decided before the
  * spin starts; the spin only reveals it. Each new `spin` request starts the
  * hand from wherever it is, so skip can take over a spin already running.
  */
@@ -94,7 +92,7 @@ export function RarityWheel({ odds, result, spin, onStop }: { odds: RarityOdds; 
     const wedge = slices.find((slice) => slice.rarity === result);
     if (!spin || !hand || !wedge) return;
 
-    // The hand is turned straight on the page, once a frame, without React.
+    // The pointer is turned straight on the page, once a frame, without React.
     const turnTo = (angle: number) => {
       angleRef.current = angle;
       hand.setAttribute("transform", `rotate(${angle} ${CENTER} ${CENTER})`);
@@ -139,16 +137,13 @@ export function RarityWheel({ odds, result, spin, onStop }: { odds: RarityOdds; 
       {slices.map((slice) => (
         <path className={`rarity-fill-${slice.rarity}`} d={wedgePath(slice)} key={slice.rarity} />
       ))}
-      {slices.length > 1
-        ? slices.map((slice) => {
-            const edge = pointAt(slice.start);
-            return <line key={slice.rarity} stroke={LINE_COLOR} x1={CENTER} x2={edge.x} y1={CENTER} y2={edge.y} />;
-          })
-        : null}
       <circle cx={CENTER} cy={CENTER} fill="none" r={RADIUS} stroke="currentColor" strokeWidth={OUTLINE_WIDTH} />
       <g ref={handRef}>
-        <line stroke="currentColor" strokeLinecap="round" strokeWidth={HAND_WIDTH} x1={CENTER} x2={HAND_TIP - ARROW.length / 2} y1={CENTER} y2={CENTER} />
-        <path d={`M${HAND_TIP} ${CENTER}l${-ARROW.length} ${-ARROW.halfWidth}v${ARROW.halfWidth * 2}Z`} fill="currentColor" />
+        <path
+          d={`M${CENTER + POINTER.tip} ${CENTER}L${CENTER + POINTER.base} ${CENTER - POINTER.halfWidth}L${CENTER + POINTER.base} ${CENTER + POINTER.halfWidth}Z`}
+          fill="currentColor"
+          strokeLinejoin="round"
+        />
       </g>
     </svg>
   );
