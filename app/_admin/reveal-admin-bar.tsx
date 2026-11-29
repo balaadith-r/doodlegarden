@@ -12,8 +12,9 @@ import { revealLock } from "./admin";
  *   Plant New instead of finishing.
  * - Land on: the tier the next re-roll lands on, or Random to roll through the
  *   rarity engine with its real odds.
- * - Re-roll: resets the wheel for another go. The plant keeps the rarity it
- *   was saved with; re-rolls only change what this page shows.
+ * - Re-roll: resets the wheel for another go. When the pointer lands, that
+ *   rarity is saved onto the plant (applyAdminRarity), so the latest plant
+ *   always has the latest rarity spun.
  */
 export function RevealAdminBar({ plant, onReroll }: { plant: InventoryPlant; onReroll: (rarity: Rarity) => void }) {
   const locked = revealLock.useValue();

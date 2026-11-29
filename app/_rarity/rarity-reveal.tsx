@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ADMIN_TOOLS, revealLock } from "../_admin/admin";
 import { RevealAdminBar } from "../_admin/reveal-admin-bar";
-import { plantImageUrl, type InventoryPlant } from "../_inventory/inventory";
+import { applyAdminRarity, plantImageUrl, type InventoryPlant } from "../_inventory/inventory";
 import { inkFraming } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { formatShare, rarityEngine, rarityShares } from "./engine";
@@ -138,6 +138,10 @@ function RevealRound({ plant, result }: { plant: InventoryPlant; result: Rarity 
 
   function land() {
     setPressed(false);
+    // Admin: whatever the wheel lands on becomes this plant's rarity (a no-op
+    // for players). Saved only once the pointer has stopped, so the plant
+    // always ends up with exactly what was shown.
+    if (ADMIN_TOOLS) applyAdminRarity(plant.id, result);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setPhase("done");
       return;

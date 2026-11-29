@@ -32,11 +32,17 @@ const TAP_SLOP = 8;
 type Pinch = { camera: Camera; distance: number; midpoint: Point };
 type Tap = { pointerId: number; start: Point };
 
-function applyCamera(world: HTMLElement, camera: Camera) {
+// Extra reach around a plant's drawing, in screen px, so thin strokes are easy
+// to tap outside edit mode.
+const PLANT_TAP_SLOP = 10;
+
+function applyCamera(world: HTMLElement, camera: Camera, fitScale: number) {
   world.style.transform = cameraTransform(camera);
-  // Lets UI placed in the world, such as things shown under a selected plant,
-  // divide by the zoom to keep its size on screen.
+  // Lets UI placed in the world, such as the tags under a selected plant, size
+  // itself against the zoom: --zoom is the current scale, --fit-zoom the
+  // starting view's.
   world.style.setProperty("--zoom", String(camera.scale));
+  world.style.setProperty("--fit-zoom", String(fitScale));
 }
 
 /** Keeps the garden's pan, pinch and taps away from UI laid over it. */
@@ -51,6 +57,31 @@ function spriteOrigin(item: GardenItem): Point {
 }
 
 /** Nearer tiles (higher column + row) are drawn later, over the plants behind. */
+/** Whether a world point is on a plant's drawing (its ink's box), give or take `slop`. */
+function inkContains(item: GardenItem, point: Point, slop: number) {
+  const origin = spriteOrigin(item);
+  const { height, ink, width } = item.art;
+  const left = origin.x + ink.x * width;
+  const top = origin.y + ink.y * height;
+  return point.x >= left - slop && point.x <= left + ink.width * width + slop && point.y >= top - slop && point.y <= top + ink.height * height + slop;
+}
+
+/**
+ * The plant whose drawing is at a world point. A tap right on a drawing wins,
+ * the one in front where drawings overlap. The extra reach around drawings
+ * (`slop`) only counts where it belongs to a single plant: where two plants'
+ * reaches overlap, only their actual drawings can be tapped.
+ */
+function plantAt(items: GardenItem[], point: Point, slop: number) {
+  let hit: GardenItem | null = null;
+  for (const item of items) {
+    if (inkContains(item, point, 0) && (!hit || drawOrder(item, hit) > 0)) hit = item;
+  }
+  if (hit) return hit;
+  const near = items.filter((item) => inkContains(item, point, slop));
+  return near.length === 1 ? near[0] : null;
+}
+
 function drawOrder(a: GardenItem, b: GardenItem) {
   return tileDepth(a.tile) - tileDepth(b.tile) || a.tile.column - b.tile.column;
 }
@@ -75,7 +106,24 @@ function PlantSprite({ item, dimmed }: { item: GardenItem; dimmed: boolean }) {
 }
 
 /**
- * `focusId` is the selected plant while editing; every other plant fades back.
+ * The selected plant's name, on its rarity colour, and its owner, just under
+ * the plant's drawing box. They live in the world so they follow the plant.
+ * At the starting view they are the size of the owner line on an inventory
+ * card (20px); zoomed out they stay that size, zoomed in they grow with the
+ * plant (see .garden-tags).
+ */
+function PlantTags({ item, plant }: { item: GardenItem; plant: InventoryPlant }) {
+  const origin = spriteOrigin(item);
+  return (
+    <div className="garden-tags" style={{ left: origin.x + item.art.width / 2, top: origin.y + item.art.height }}>
+      <span className={`garden-tag rarity-mark rarity-${plant.rarity}`}>“{plant.name}”</span>
+      <span className="garden-tag garden-tag-owner">{plant.artist ? `By:${plant.artist}` : "Original"}</span>
+    </div>
+  );
+}
+
+/**
+ * `focusId` is the selected plant; every other plant fades back.
  * While a plant from "Use" waits for a tile, they all do.
  */
 const PlantLayer = memo(function PlantLayer({ items, focusId, placing }: { items: GardenItem[]; focusId: string | null; placing: boolean }) {
@@ -103,7 +151,11 @@ export function GardenCanvas() {
 
   const [editing, setEditing] = useState(false);
   const [hoverTile, setHoverTile] = useState<GardenTile | null>(null);
-  /** The tile tapped in edit mode, empty or planted. It stays highlighted. */
+  /**
+   * The tapped tile. In edit mode it can be empty or planted and stays
+   * highlighted; outside edit mode only planted tiles are selected, to show
+   * that plant's name and owner.
+   */
   const [selectedTile, setSelectedTile] = useState<GardenTile | null>(null);
   /** The tile a plant is being chosen for, while the inventory is open. */
   const [pickerTile, setPickerTile] = useState<GardenTile | null>(null);
@@ -116,7 +168,7 @@ export function GardenCanvas() {
     const byId = new Map(plants.map((plant) => [plant.id, plant]));
     return placements.flatMap(({ plantId, tile }): GardenItem[] => {
       const plant = byId.get(plantId);
-      return plant ? [{ id: tileKey(tile), tile, art: inventoryArt(plant) }] : [];
+      return plant ? [{ id: tileKey(tile), plantId, tile, art: inventoryArt(plant) }] : [];
     });
   }, [plants, placements]);
 
@@ -124,8 +176,9 @@ export function GardenCanvas() {
   // That also opens edit mode, and the next tile tapped gets it.
   const placingPlant = pendingId ? (plants.find((plant) => plant.id === pendingId) ?? null) : null;
   const isEditing = editing || placingPlant !== null;
-  const activeTile = isEditing && !placingPlant ? selectedTile : null;
+  const activeTile = placingPlant ? null : selectedTile;
   const selectedItem = activeTile ? (items.find((item) => sameTile(item.tile, activeTile)) ?? null) : null;
+  const selectedPlant = selectedItem ? (plants.find((plant) => plant.id === selectedItem.plantId) ?? null) : null;
 
   // The camera lives in a ref and is written to the DOM at most once per
   // frame. Panning and zooming never re-render React.
@@ -134,7 +187,7 @@ export function GardenCanvas() {
     if (frameRef.current) return;
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = 0;
-      if (worldRef.current) applyCamera(worldRef.current, cameraRef.current);
+      if (worldRef.current) applyCamera(worldRef.current, cameraRef.current, fittedCamera(sizeRef.current).scale);
     });
   }, []);
 
@@ -177,7 +230,7 @@ export function GardenCanvas() {
     const bounds = canvas.getBoundingClientRect();
     sizeRef.current = { width: bounds.width, height: bounds.height };
     cameraRef.current = hasInteractedRef.current ? clampCamera(cameraRef.current, sizeRef.current) : fittedCamera(sizeRef.current);
-    applyCamera(world, cameraRef.current);
+    applyCamera(world, cameraRef.current, fittedCamera(sizeRef.current).scale);
     world.dataset.ready = "";
 
     // Watches the canvas itself, so it also catches changes that are not
@@ -240,7 +293,7 @@ export function GardenCanvas() {
   // Escape backs out one step: the selection, then the waiting plant, then
   // edit mode. The inventory picker handles its own Escape.
   useEffect(() => {
-    if (!isEditing || pickerTile) return;
+    if ((!isEditing && !activeTile) || pickerTile) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       if (activeTile) setSelectedTile(null);
@@ -263,7 +316,15 @@ export function GardenCanvas() {
   // it stays highlighted so the player can see exactly which tile the buttons
   // will act on. Tapping it again, or off the grid, lets go.
   function handleTap(point: Point) {
-    if (!isEditing) return;
+    // Outside edit mode the tiles can't be seen, so a tap goes by the plant
+    // drawings instead: tapping one shows its name and owner and fades the
+    // rest. Anywhere else, or the same plant again, lets go.
+    if (!isEditing) {
+      const camera = cameraRef.current;
+      const hit = plantAt(items, screenToWorld(point, camera), PLANT_TAP_SLOP / camera.scale);
+      setSelectedTile(hit && !sameTile(hit.tile, activeTile) ? hit.tile : null);
+      return;
+    }
     const tile = tileAt(point);
     if (placingPlant) {
       if (!tile) return;
@@ -408,11 +469,12 @@ export function GardenCanvas() {
         <GridLayer highlight={isEditing ? (activeTile ?? hoverTile) : null} showLines={isEditing} />
         <FenceLayer />
         <PlantLayer focusId={selectedItem?.id ?? null} items={items} placing={placingPlant !== null} />
+        {selectedItem && selectedPlant ? <PlantTags item={selectedItem} plant={selectedPlant} /> : null}
       </div>
       {/* The space under a selected plant is kept free for things shown with it
           later, so its options sit with the other controls. */}
       <div aria-label="Garden controls" className="garden-controls" onPointerDown={stopPropagation} role="group">
-        {activeTile ? (
+        {isEditing && activeTile ? (
           <div aria-label={selectedItem ? `Options for “${selectedItem.art.alt}”` : "Options for this tile"} className="garden-controls-row" role="group">
             {selectedItem ? (
               <>

@@ -393,3 +393,13 @@ button { font: inherit; }
 .admin-bar select, .admin-bar-button { border: 1px solid currentColor; border-radius: 3px; color: inherit; font: inherit; padding: 2px 4px; }
 .admin-bar select { background: var(--paper); }
 .admin-bar-button { background: #c0392b; color: var(--paper); cursor: pointer; }
+
+/* The selected plant's tags, under its drawing box: name on its rarity colour,
+   then the owner in a box. 20px on screen at the starting view, like the owner
+   line on an inventory card. Zoomed out they keep that size (dividing by
+   --zoom undoes the camera); zoomed in they grow with the plant (dividing by
+   --fit-zoom instead, the starting scale). */
+.garden-tags { align-items: center; display: flex; flex-direction: column; font-family: var(--font-hand), cursive; font-size: 20px; gap: 0.12em; line-height: 1; pointer-events: none; position: absolute; scale: calc(1 / min(var(--zoom, 1), var(--fit-zoom, 1))); transform-origin: 50% 0; translate: -50% 0.08em; white-space: nowrap; z-index: 1; }
+/* Undo the card swatch's offsets, which suit inline text, not a centred tag. */
+.garden-tag.rarity-mark { margin: 0; padding: 0.1em 0.2em 0; }
+.garden-tag-owner { background: var(--paper); border: 1px solid var(--ink); color: var(--ink); padding: 0.14em 0.25em 0; }

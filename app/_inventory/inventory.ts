@@ -1,3 +1,4 @@
+import { ADMIN_TOOLS } from "../_admin/admin";
 import { ANCHOR, BOX, DRAWING_TO_WORLD, FULL_BOX, type Bounds } from "../_drawing/drawing";
 import type { PlantArt } from "../_garden/garden-data";
 import { removeFromGarden } from "../_garden/layout";
@@ -71,6 +72,17 @@ export function addPlant(plant: Pick<InventoryPlant, "name" | "svg" | "bounds" |
   return created;
 }
 
+/**
+ * ADMIN ONLY: saves the rarity the wheel just landed on onto the plant being
+ * revealed. Does nothing at all unless admin tools are on (development build
+ * plus the .env.local flag, see app/_admin/admin.ts), so players can never
+ * change a plant's rarity. Rarities are always rolled at Create otherwise.
+ */
+export function applyAdminRarity(plantId: string, rarity: Rarity) {
+  if (!ADMIN_TOOLS || !isRarity(rarity)) return;
+  inventory.update((current) => current.map((plant) => (plant.id === plantId && plant.rarity !== rarity ? { ...plant, rarity } : plant)));
+}
+
 /** Deletes a plant for good, clearing every tile it stands on. */
 export function deletePlant(id: string) {
   removeFromGarden(id);
@@ -105,6 +117,12 @@ export function inventoryArt(plant: InventoryPlant): PlantArt {
       width: BOX.width * DRAWING_TO_WORLD,
       height: BOX.height * DRAWING_TO_WORLD,
       anchor: { x: ANCHOR.x / BOX.width, y: ANCHOR.y / BOX.height },
+      ink: {
+        x: plant.bounds.x / BOX.width,
+        y: plant.bounds.y / BOX.height,
+        width: plant.bounds.width / BOX.width,
+        height: plant.bounds.height / BOX.height,
+      },
     };
     arts.set(plant, art);
   }
