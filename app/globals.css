@@ -382,3 +382,14 @@ button { font: inherit; }
   .too-small-title { font-size: 36px; line-height: 1; }
   .too-small-hint { font-size: 22px; line-height: 1.1; }
 }
+
+/* Admin tools (development only, see app/_admin/admin.ts). Deliberately in a
+   plain font with a red dashed border, so they never pass for part of the game. */
+/* Narrow enough to sit in the corner beside the plant drawing. */
+.admin-bar { background: var(--paper); border: 1.5px dashed #c0392b; color: #c0392b; display: flex; flex-direction: column; font: 11px/1.2 system-ui, sans-serif; gap: 4px; padding: 5px 6px; position: absolute; right: 6px; top: 6px; width: 104px; z-index: 50; }
+.admin-bar-title { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.admin-bar-row { align-items: center; display: flex; flex-wrap: wrap; gap: 3px 5px; }
+.admin-bar select { width: 100%; }
+.admin-bar select, .admin-bar-button { border: 1px solid currentColor; border-radius: 3px; color: inherit; font: inherit; padding: 2px 4px; }
+.admin-bar select { background: var(--paper); }
+.admin-bar-button { background: #c0392b; color: var(--paper); cursor: pointer; }

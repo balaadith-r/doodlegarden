@@ -63,10 +63,31 @@ function wedgePath({ start, end }: Wedge) {
   return `M${CENTER} ${CENTER}L${from.x} ${from.y}A${RADIUS} ${RADIUS} 0 ${end - start > 180 ? 1 : 0} 1 ${to.x} ${to.y}Z`;
 }
 
-/** A random spot inside the wedge, kept off its edges so the landing is never in doubt. */
+/**
+ * Where in its wedge the pointer stops. Tweak these and test what feels right.
+ *
+ * - nearEdgeChance: how often (0 to 1) it stops close to one of the wedge's
+ *   edges, so it looks like it only just made it, or nearly slipped out.
+ *   Otherwise it stops anywhere in the wedge.
+ * - nearEdgeZone: how close "close" is, as a share of the wedge's width.
+ * - minEdgeGap: it never stops nearer an edge than this (degrees), so which
+ *   wedge it landed in is never in doubt.
+ */
+export const LANDING = {
+  nearEdgeChance: 0.35,
+  nearEdgeZone: 0.1,
+  minEdgeGap: 0.4,
+};
+
 function landingAngle({ start, end }: Wedge) {
-  const margin = Math.min((end - start) * 0.2, 2);
-  return start + margin + Math.random() * (end - start - margin * 2);
+  const width = end - start;
+  const gap = Math.min(LANDING.minEdgeGap, width * 0.1);
+  if (Math.random() < LANDING.nearEdgeChance) {
+    // A near miss: just inside one edge or the other.
+    const offset = gap + Math.random() * Math.max(0, width * LANDING.nearEdgeZone - gap);
+    return Math.random() < 0.5 ? start + offset : end - offset;
+  }
+  return start + gap + Math.random() * (width - gap * 2);
 }
 
 /**

@@ -3,12 +3,14 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ADMIN_TOOLS, revealLock } from "../_admin/admin";
+import { RevealAdminBar } from "../_admin/reveal-admin-bar";
 import { plantImageUrl, type InventoryPlant } from "../_inventory/inventory";
 import { inkFraming } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { formatShare, rarityEngine, rarityShares } from "./engine";
 import { pendingReveal } from "./pending-reveal";
-import { RARITY_LABELS } from "./rarity";
+import { RARITY_LABELS, type Rarity } from "./rarity";
 import { RarityWheel, type SpinRequest } from "./rarity-wheel";
 
 // The drawing's frame in the Figma design.
@@ -24,10 +26,10 @@ const PLANT_FRAME = { width: 136, height: 120 };
  * - confettiReach: how far from the middle they fly, at most, in Figma pixels.
  */
 export const CELEBRATION = {
-  expandMs: 450,
-  confettiMs: 1100,
-  confettiPieces: 40,
-  confettiReach: 190,
+  expandMs: 400, 
+  confettiMs: 1100, 
+  confettiPieces: 80, 
+  confettiReach: 250, 
 };
 
 /**
@@ -70,8 +72,23 @@ function burstConfetti(): ConfettiPiece[] {
  * on the odds wheel. The rarity was decided at Create; this only shows it.
  * Proceed is the only way to finish it, and takes the player home. Leaving
  * any other way keeps it waiting here.
+ *
+ * In admin mode the wheel can be re-rolled: each re-roll starts a fresh round
+ * (a new RevealRound), landing on whatever the admin bar chose.
  */
 export function RarityReveal({ plant }: { plant: InventoryPlant }) {
+  const [round, setRound] = useState<{ id: number; result: Rarity }>({ id: 0, result: plant.rarity });
+
+  return (
+    <section aria-labelledby="reveal-title" className="reveal">
+      <RevealRound key={round.id} plant={plant} result={round.result} />
+      {ADMIN_TOOLS ? <RevealAdminBar onReroll={(result) => setRound((current) => ({ id: current.id + 1, result }))} plant={plant} /> : null}
+    </section>
+  );
+}
+
+/** One spin of the wheel, from SPIN to You got. */
+function RevealRound({ plant, result }: { plant: InventoryPlant; result: Rarity }) {
   const router = useRouter();
   const spinRef = useRef<HTMLButtonElement>(null);
   const proceedingRef = useRef(false);
@@ -134,15 +151,15 @@ export function RarityReveal({ plant }: { plant: InventoryPlant }) {
   }
 
   function proceed() {
-    proceedingRef.current = true;
+    // An admin's locked reveal stays waiting on Plant New for another go.
+    if (!(ADMIN_TOOLS && revealLock.get())) proceedingRef.current = true;
     router.push("/");
   }
 
   const timing = { "--expand-ms": `${CELEBRATION.expandMs}ms`, "--confetti-ms": `${CELEBRATION.confettiMs}ms` } as CSSProperties;
 
   return (
-    <section aria-labelledby="reveal-title" className="reveal" style={timing}>
-      <div className="reveal-layout">
+    <div className="reveal-layout" style={timing}>
         <span className="reveal-plant">
           {/* A data URL of the player's own drawing; nothing for next/image to optimise. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -156,7 +173,7 @@ export function RarityReveal({ plant }: { plant: InventoryPlant }) {
             grown over the wheel, both are gone and only You got is left. */}
         {phase === "done" ? null : (
           <>
-            <RarityWheel odds={odds} onStop={land} result={plant.rarity} spin={spin} />
+            <RarityWheel odds={odds} onStop={land} result={result} spin={spin} />
             <button
               aria-label="Spin the wheel"
               className={`reveal-spin${pressed ? " is-pressed" : ""}${phase === "celebrating" ? " is-expanding" : ""}`}
@@ -176,7 +193,7 @@ export function RarityReveal({ plant }: { plant: InventoryPlant }) {
           {landed ? (
             <p className="reveal-got">
               <span>You got:</span>
-              <span className={`rarity-mark rarity-${plant.rarity}`}>{RARITY_LABELS[plant.rarity]}</span>
+              <span className={`rarity-mark rarity-${result}`}>{RARITY_LABELS[result]}</span>
             </p>
           ) : null}
         </div>
@@ -226,7 +243,6 @@ export function RarityReveal({ plant }: { plant: InventoryPlant }) {
         <button className="reveal-button reveal-proceed" disabled={!landed} onClick={proceed} type="button">
           Proceed
         </button>
-      </div>
-    </section>
+    </div>
   );
 }
