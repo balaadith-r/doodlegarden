@@ -43,7 +43,12 @@ const navigation: readonly NavItem[] = [
   },
 ];
 
-export function SiteHeader() {
+/**
+ * The nav bar. `locked` greys it out and stops it working, for pages that
+ * must be finished or left their own way, such as Plant New (Discard, or
+ * Proceed after the rarity reveal).
+ */
+export function SiteHeader({ locked = false }: { locked?: boolean }) {
   return (
     <header className="garden-header">
       <h1 className="sr-only">myPlants</h1>
@@ -57,6 +62,14 @@ export function SiteHeader() {
               {label}
             </span>
           );
+
+          if (locked) {
+            return (
+              <a aria-disabled="true" className={`nav-link ${className} is-locked`} key={label} role="link">
+                {content}
+              </a>
+            );
+          }
 
           return href ? (
             <Link className={`nav-link ${className}`} href={href} key={label}>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "../_components/site-header";
-import { PlantCreator } from "../_drawing/plant-creator";
+import { PlantNew } from "../_drawing/plant-new";
 
 export const metadata: Metadata = {
   title: "Plant New",
@@ -10,8 +10,9 @@ export const metadata: Metadata = {
 export default function PlantNewPage() {
   return (
     <main className="garden-home">
-      <SiteHeader />
-      <PlantCreator />
+      {/* Discard, or Proceed after the rarity reveal, is the way out. */}
+      <SiteHeader locked />
+      <PlantNew />
     </main>
   );
 }

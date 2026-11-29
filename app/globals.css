@@ -20,6 +20,8 @@ button { font: inherit; }
 }
 .nav-link { align-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; display: inline-flex; flex: 0 0 auto; font-size: inherit; justify-content: center; min-height: 44px; padding: 0; position: relative; top: 36px; white-space: nowrap; }
 .nav-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+/* Greyed out while a page has its own way out (Plant New: Discard, Proceed). */
+.nav-link.is-locked { cursor: default; opacity: 0.675; }
 /* Icons are anchored to the label's center, so they travel with the word.
    Every icon is described by five numbers, all relative to that center:
    --icon-h     height in em, so the icon scales with the nav font size
@@ -75,6 +77,9 @@ button { font: inherit; }
 .garden-control[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .garden-control:disabled { cursor: default; opacity: 0.45; }
 .garden-control:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* The pencil that starts edit mode: a square as tall as the text buttons. */
+.garden-control.garden-control-icon { padding: 0; width: 40px; }
+.garden-control-icon img { display: block; }
 .garden-hint { bottom: 20px; font-family: var(--font-hand), cursive; font-size: 24px; left: 50%; line-height: 40px; margin: 0; pointer-events: none; position: absolute; translate: -50% 0; white-space: nowrap; }
 .garden-hint { transition: opacity 0.4s ease; }
 .garden-hint.is-dismissed { opacity: 0; }
@@ -172,7 +177,7 @@ button { font: inherit; }
 .rarity-legendary { background: var(--rarity-legendary); }
 .rarity-ultra-legendary { background: var(--rarity-ultra-legendary); }
 /* The cycle starts from a stronger green than the static colour, which looks
-   pale next to the moving one. Text flips to paper over the darker hues. */
+   pale next to the moving one. The text stays ink throughout. */
 @keyframes rarity-cycle {
   0%, 100% { background-color: hsl(100 100% 55%); }
   16.67% { background-color: hsl(170 100% 50%); }
@@ -181,13 +186,8 @@ button { font: inherit; }
   66.67% { background-color: hsl(355 100% 60%); }
   83.33% { background-color: hsl(48 100% 55%); }
 }
-@keyframes rarity-cycle-text {
-  0% { color: var(--ink); }
-  26% { color: var(--paper); }
-  76% { color: var(--ink); }
-}
 @media (prefers-reduced-motion: no-preference) {
-  .rarity-ultra-legendary { animation: rarity-cycle 6s linear infinite, rarity-cycle-text 6s step-end infinite; }
+  .rarity-ultra-legendary { animation: rarity-cycle 6s linear infinite; }
 }
 /* Inventory page. Sizes follow the Figma frame (402px wide). Like Plant New it
    never scrolls: the grid shows as many cards as fit and pages the rest. */
@@ -260,3 +260,63 @@ button { font: inherit; }
 .inventory-empty p { margin: 0; }
 .inventory-empty a { color: inherit; pointer-events: auto; text-decoration: none; }
 .inventory-empty a:hover, .inventory-empty a:focus-visible { text-decoration: underline; }
+
+/* Rarity reveal: Plant New's step after Create. Laid out on the Figma frame
+   below the header (402 × 771) with every size in --u, so the whole step
+   scales down together to fit the screen and never scrolls. Horizontally
+   everything is centred except the info button, the odds and skip. */
+.reveal { container-type: size; flex: 1; font-family: var(--font-hand), cursive; min-height: 0; position: relative; }
+/* The content (from the plant's top, 27 down the frame, to Proceed's bottom,
+   674) is centred in the space under the header, so the gaps above and below
+   match on any screen. Two knobs: --zoom enlarges everything together around
+   that centre, and --shift nudges it down (negative: up), in Figma pixels. */
+.reveal-layout { --u: min(1px, calc(100cqw / 402), calc(100cqh / 771)); --zoom: 1.08; --shift: 0; height: calc(771 * var(--u)); left: 50%; position: absolute; scale: var(--zoom); top: calc(50% + (var(--shift) - 350.5) * var(--u)); transform-origin: 50% calc(350.5 * var(--u)); translate: -50% 0; width: calc(402 * var(--u)); }
+.reveal-layout > * { position: absolute; }
+.reveal button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.reveal-plant { height: calc(120 * var(--u)); left: calc(133 * var(--u)); top: calc(27 * var(--u)); width: calc(136 * var(--u)); }
+.reveal-plant-art { display: block; max-width: none; pointer-events: none; position: absolute; }
+.reveal-title { font-size: calc(36 * var(--u)); font-weight: 400; left: 0; line-height: 1; margin: 0; right: 0; text-align: center; top: calc(164 * var(--u)); white-space: nowrap; }
+.reveal-wheel { color: var(--ink); height: calc(320 * var(--u)); left: calc(41 * var(--u)); overflow: visible; top: calc(212 * var(--u)); width: calc(320 * var(--u)); }
+.reveal-info { background: none; border: 0; color: var(--ink); cursor: pointer; height: calc(17.873 * var(--u)); left: calc(33 * var(--u)); padding: 0; top: calc(219.5 * var(--u)); width: calc(17.214 * var(--u)); }
+/* A bigger area to tap than the small ring shows. */
+.reveal-info::after { content: ""; inset: calc(-10 * var(--u)); position: absolute; }
+.reveal-info-ring { height: 105.6%; left: -2.9%; max-width: none; position: absolute; top: -2.8%; width: 105.8%; }
+.reveal-info-i { font-size: calc(24 * var(--u)); left: calc(7 * var(--u)); line-height: calc(21 * var(--u)); position: absolute; top: calc(-2.45 * var(--u)); }
+/* The close mark, centred in the same ring. */
+.reveal-info-x { align-items: center; display: flex; font-size: calc(17 * var(--u)); inset: 0; justify-content: center; line-height: 1; padding-top: 0.2em; position: absolute; }
+/* The rarity index, opened from the info button, just under it, over the
+   wheel's corner. It
+   is the first design's box scaled up by --k (sizes inside are that design's
+   numbers), so changing --k resizes the whole box and its text together. */
+.reveal-odds { --k: 1.67; --s: calc(var(--k) * var(--u)); background: var(--paper); border: var(--s) solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; height: calc(119 * var(--s)); left: calc(31 * var(--u)); padding: 0; text-align: left; top: calc(244 * var(--u)); width: calc(111 * var(--s)); z-index: 2; }
+.reveal-odds-title { font-size: calc(14 * var(--s)); left: calc(4 * var(--s)); line-height: 1; position: absolute; top: calc(5 * var(--s)); }
+.reveal-odds-list { display: flex; flex-direction: column; font-size: calc(16 * var(--s)); left: calc(5 * var(--s)); position: absolute; top: calc(25 * var(--s)); }
+.reveal-odds-row { align-items: baseline; display: flex; gap: calc(9 * var(--s)); height: calc(15 * var(--s)); line-height: 1; padding-top: calc(2 * var(--s)); white-space: nowrap; }
+.reveal-button { align-items: center; background: var(--paper); border: calc(1 * var(--u)) solid var(--ink); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; justify-content: center; line-height: 1; padding: 0.26em 0 0; }
+.reveal-button:disabled { cursor: default; opacity: 0.4; }
+.reveal-skip { font-size: calc(18 * var(--u)); height: calc(24 * var(--u)); left: calc(340 * var(--u)); top: calc(229 * var(--u)); width: calc(38 * var(--u)); }
+.reveal-skip::after { content: ""; inset: calc(-10 * var(--u)) calc(-8 * var(--u)); position: absolute; }
+/* ROLL has the design's double border. Once pressed it greys out and shrinks
+   a little, like a button held down, until the hand lands. */
+.reveal-roll { box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--paper), inset 0 0 0 calc(4 * var(--u)) var(--ink); font-size: calc(34 * var(--u)); height: calc(58 * var(--u)); left: calc(136.5 * var(--u)); top: calc(553 * var(--u)); transition: opacity 0.15s ease, scale 0.15s ease; width: calc(129 * var(--u)); }
+.reveal-roll:disabled { scale: 0.92; }
+.reveal-result { font-size: calc(40 * var(--u)); left: 0; line-height: 1; margin: 0; right: 0; text-align: center; top: calc(563 * var(--u)); white-space: nowrap; }
+.reveal-proceed { font-size: calc(24 * var(--u)); height: calc(36 * var(--u)); left: calc(166 * var(--u)); top: calc(638 * var(--u)); width: calc(70 * var(--u)); }
+/* Wheel wedges in the rarity colours. Ultra Legendary cycles like its swatch. */
+.rarity-fill-abysmal { fill: var(--rarity-abysmal); }
+.rarity-fill-common { fill: var(--rarity-common); }
+.rarity-fill-rare { fill: var(--rarity-rare); }
+.rarity-fill-mythic { fill: var(--rarity-mythic); }
+.rarity-fill-legendary { fill: var(--rarity-legendary); }
+.rarity-fill-ultra-legendary { fill: var(--rarity-ultra-legendary); }
+@keyframes rarity-cycle-fill {
+  0%, 100% { fill: hsl(100 100% 55%); }
+  16.67% { fill: hsl(170 100% 50%); }
+  33.33% { fill: hsl(225 100% 62%); }
+  50% { fill: hsl(290 100% 60%); }
+  66.67% { fill: hsl(355 100% 60%); }
+  83.33% { fill: hsl(48 100% 55%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rarity-fill-ultra-legendary { animation: rarity-cycle-fill 6s linear infinite; }
+}

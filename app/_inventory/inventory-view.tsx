@@ -9,7 +9,7 @@ import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
 import { deletePlant, useInventory, type InventoryPlant } from "./inventory";
 import { PlantCard } from "./plant-card";
-import { rarityRank } from "./rarity";
+import { rarityRank } from "../_rarity/rarity";
 
 type SortKey = "latest" | "oldest" | "rarity" | "ownership";
 

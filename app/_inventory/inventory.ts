@@ -2,7 +2,7 @@ import { ANCHOR, BOX, DRAWING_TO_WORLD, FULL_BOX, type Bounds } from "../_drawin
 import type { PlantArt } from "../_garden/garden-data";
 import { removeFromGarden } from "../_garden/layout";
 import { createStoredJson } from "../_lib/stores";
-import { isRarity, type Rarity } from "./rarity";
+import { isRarity, type Rarity } from "../_rarity/rarity";
 
 /**
  * Every plant the player owns. Planting one does not use it up: it stays

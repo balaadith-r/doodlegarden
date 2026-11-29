@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   cameraTransform,
@@ -267,9 +268,8 @@ export function GardenCanvas() {
       if (!tile) return;
       plantOnTile(placingPlant.id, tile);
       pendingPlant.set(null);
-      // Edit mode stays open afterwards, as if the player had pressed Edit,
-      // with nothing selected.
-      setEditing(true);
+      // Planting it finishes the job, so the garden goes back to normal.
+      setEditing(false);
       setSelectedTile(null);
       setHoverTile(null);
       return;
@@ -429,8 +429,16 @@ export function GardenCanvas() {
           </div>
         ) : null}
         <div className="garden-controls-row">
-          <button aria-pressed={isEditing} className="garden-control" onClick={toggleEditing} type="button">
-            {isEditing ? "Done" : "Edit"}
+          {/* A pencil starts editing. While editing it says Done, or Cancel while
+              a plant from Use waits for a tile (backing out without planting). */}
+          <button
+            aria-label={isEditing ? undefined : "Edit garden"}
+            aria-pressed={isEditing}
+            className={isEditing ? "garden-control" : "garden-control garden-control-icon"}
+            onClick={toggleEditing}
+            type="button"
+          >
+            {isEditing ? (placingPlant ? "Cancel" : "Done") : <Image alt="" height={22} src="/icons/pencil.svg" width={22} />}
           </button>
           <button className="garden-control" onClick={resetCamera} type="button">
             Reset

@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
 import { addPlant, svgDataUrl } from "../_inventory/inventory";
-import { rollRarity } from "../_inventory/rarity";
+import { rarityEngine } from "../_rarity/engine";
+import { pendingReveal } from "../_rarity/pending-reveal";
 import { diamondPoints, gridToWorld, TILE_HALF_HEIGHT } from "../_garden/geometry";
 import {
   addPoint,
@@ -211,7 +211,6 @@ function PlantPreview({ strokes }: { strokes: Stroke[] }) {
 }
 
 export function PlantCreator() {
-  const router = useRouter();
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   // Each entry is the drawing as it was before one action, so undo also
   // brings back a cleared drawing.
@@ -219,8 +218,9 @@ export function PlantCreator() {
   const [tool, setTool] = useState<Tool>("pen");
   const [previewing, setPreviewing] = useState(false);
   const [name, setName] = useState("");
+  const [creating, setCreating] = useState(false);
 
-  const canCreate = hasInk(strokes) && name.trim().length > 0;
+  const canCreate = hasInk(strokes) && name.trim().length > 0 && !creating;
 
   function commit(segments: Stroke[]) {
     setHistory((current) => [...current, strokes]);
@@ -250,13 +250,23 @@ export function PlantCreator() {
     setName("");
   }
 
-  function create(event: React.FormEvent) {
+  // The rarity is decided here, once, and saved with the plant. The page then
+  // moves on to the reveal, which only shows what was rolled.
+  async function create(event: React.FormEvent) {
     event.preventDefault();
     if (!canCreate) return;
-    addPlant({ name: name.trim(), svg: drawingToSvg(strokes), bounds: inkBounds(strokes), rarity: rollRarity() });
-    reset();
-    // The congrats page and live rarity draw will go here.
-    router.push("/");
+    setCreating(true);
+    try {
+      const drawing = { name: name.trim(), svg: drawingToSvg(strokes), bounds: inkBounds(strokes) };
+      const { rarity } = await rarityEngine.roll(drawing);
+      const plant = addPlant({ ...drawing, rarity });
+      reset();
+      pendingReveal.set(plant.id);
+    } finally {
+      // If the roll fails (once it is a server call), the drawing stays put
+      // and Create can be pressed again.
+      setCreating(false);
+    }
   }
 
   return (
