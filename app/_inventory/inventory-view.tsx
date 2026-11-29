@@ -41,6 +41,12 @@ const CARD = { width: 186.535, height: 204.098, gapX: 8.32, gapY: 17.82 };
 
 type GridFit = { columns: number; rows: number; cardWidth: number };
 
+// A phone held sideways, where the page scrolls instead of fitting the screen
+// (the same condition as in globals.css). There the grid shows two rows a
+// page rather than however many fit the short height.
+const SIDEWAYS_PHONE = "(orientation: landscape) and (max-height: 500px)";
+const SIDEWAYS_ROWS = 2;
+
 /**
  * How many cards fit without scrolling. Phones always get two columns,
  * shrinking the cards if the screen is narrower than the design; wider screens
@@ -100,7 +106,8 @@ export function InventoryView(props: InventoryViewProps) {
     const area = areaRef.current;
     if (!area) return;
     const observer = new ResizeObserver(([entry]) => {
-      const next = fitGrid(entry.contentRect.width, entry.contentRect.height);
+      const fit = fitGrid(entry.contentRect.width, entry.contentRect.height);
+      const next = window.matchMedia(SIDEWAYS_PHONE).matches ? { ...fit, rows: SIDEWAYS_ROWS } : fit;
       setGrid((current) =>
         current.columns === next.columns && current.rows === next.rows && current.cardWidth === next.cardWidth ? current : next,
       );

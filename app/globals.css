@@ -320,3 +320,21 @@ button { font: inherit; }
 @media (prefers-reduced-motion: no-preference) {
   .rarity-fill-ultra-legendary { animation: rarity-cycle-fill 6s linear infinite; }
 }
+
+/* A phone held sideways. Every page is laid out for an upright screen, and
+   squeezing them into ~375px of height cut things off, so here alone the page
+   grows to its natural height and scrolls. Upright phones, tablets and
+   computers keep their fixed, non-scrolling layout. The same condition is in
+   inventory-view.tsx (SIDEWAYS_PHONE); keep the two in step. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .garden-home { height: auto; min-height: 100dvh; overflow: visible; }
+  /* Pages fill the screen when they fit, but never shrink below their content. */
+  .plant-creator, .inventory, .inventory-area { flex: 1 0 auto; overflow: visible; }
+  .creator-stage { flex: 0 0 278.315px; }
+  /* The rarity step keeps its upright size (sized by width only) and scrolls. */
+  /* Clipped, or the 8% zoom's empty margin would add blank space to scroll into. */
+  .reveal { container-type: normal; flex: none; height: calc(771 * min(1px, 100vw / 402)); overflow: hidden; }
+  .reveal-layout { --u: min(1px, calc(100vw / 402)); }
+  /* The inventory picker sits inside the garden, so it scrolls on its own. */
+  .garden-picker { overflow-y: auto; }
+}
