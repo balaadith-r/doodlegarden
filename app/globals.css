@@ -217,8 +217,10 @@ button { font: inherit; }
 .inventory.is-picking { background: var(--paper); }
 /* The toolbar's spacing is the Figma Nursery's, so the 34.4 x 32 home box
    fits: the cards start 12px lower than the first Inventory design, and the
-   pager sits 12px lower to make up for it. */
-.inventory-toolbar { align-items: center; display: flex; flex: none; gap: 7.5px; justify-content: flex-start; margin-bottom: 8px; min-height: 32px; padding: 8.5px 9.7px 0 14.57px; }
+   pager sits 12px lower to make up for it. The side padding (--frame-edge,
+   worked out with the grid in card-grid.tsx) lines the filter and the button
+   on the right up with the cards' drawing frames on any screen. */
+.inventory-toolbar { align-items: center; display: flex; flex: none; gap: 7.5px; justify-content: flex-start; margin-bottom: 8px; min-height: 32px; padding: 8.5px var(--frame-edge, 14.57px) 0; }
 /* A flex box, so the button sits on no text line and centres in the toolbar. */
 .inventory-filter { display: flex; position: relative; }
 /* Back, from the Figma toolbar: a small boxed "back" on the right. A link home

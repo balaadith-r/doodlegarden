@@ -9,7 +9,7 @@ import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
 import { donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
 import { noticeConfetti } from "../_nursery/nursery-notice";
-import { FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, useCardGrid, useSwipePages } from "./card-grid";
+import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, useCardGrid, useSwipePages } from "./card-grid";
 import { deletePlant, useInventory, type InventoryPlant } from "./inventory";
 import { PlantCard } from "./plant-card";
 import { rarityRank } from "../_rarity/rarity";
@@ -218,7 +218,7 @@ export function InventoryView(props: InventoryViewProps) {
   ];
 
   return (
-    <div className={props.mode === "pick" ? "inventory is-picking" : "inventory"}>
+    <div className={props.mode === "pick" ? "inventory is-picking" : "inventory"} style={edgeStyle(grid)}>
       <div className="inventory-toolbar">
         {/* The Nursery's toolbar, less Donate: greyed out while there's nothing to sort or search. */}
         <FilterMenu

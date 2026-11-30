@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { NurseryAdminBar } from "../_admin/nursery-admin-bar";
-import { FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, useCardGrid, useSwipePages } from "../_inventory/card-grid";
+import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, useCardGrid, useSwipePages } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
 import { PlantCard } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
@@ -167,7 +167,7 @@ export function NurseryView() {
   ];
 
   return (
-    <div className="inventory nursery">
+    <div className="inventory nursery" style={edgeStyle(grid)}>
       <div className="inventory-toolbar nursery-toolbar">
         <FilterMenu
           button={<FilterFace changed={isFiltered} />}
