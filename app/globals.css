@@ -346,9 +346,6 @@ button { font: inherit; }
   35% { animation-timing-function: ease-in; opacity: 1; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--spin)) scale(1); }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx) * 1.15), calc(-50% + var(--dy) + var(--fall))) rotate(calc(var(--spin) * 2)) scale(1); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .reveal-spin, .reveal-got { animation: none; }
-}
 /* Wheel wedges in the rarity colours. Ultra Legendary cycles like its swatch. */
 .rarity-fill-abysmal { fill: var(--rarity-abysmal); }
 .rarity-fill-common { fill: var(--rarity-common); }
