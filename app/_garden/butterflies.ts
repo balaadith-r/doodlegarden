@@ -1,6 +1,7 @@
 import type { AmbianceSettings } from "./ambiance-settings";
 import type { GardenItem } from "./garden-data";
 import { depthOrder, GRID_BOUNDS, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, tileCenter, worldToTile, type Point } from "./geometry";
+import { startle } from "./bees";
 import { ART_TO_WORLD, type WindSample } from "./leaves";
 
 /**
@@ -16,6 +17,9 @@ import { ART_TO_WORLD, type WindSample } from "./leaves";
  * "wings up" drawing, swapping to "wings down" for a moment now and then. A
  * sitting butterfly rides its branch as the plant sways, and a strong gust
  * blows it off.
+ *
+ * Tapping a plant startles butterflies near it: sitting ones fly off, flying
+ * ones dart away, and they settle back to their wandering after a moment.
  *
  * Like the leaves and bees, it lives in world space (a spot on the ground and
  * a height above it), stacks by depth with the plants, and its elements are
@@ -77,6 +81,8 @@ type Butterfly = {
   wander: number;
   age: number;
   presence: number;
+  /** Until then it flies free, startled, without steering for its plant. */
+  scaredUntil: number;
 };
 
 const random = (low: number, high: number) => low + Math.random() * (high - low);
@@ -250,9 +256,23 @@ export class ButterflySystem {
       wander: random(0, Math.PI * 2),
       age: 0,
       presence: 1,
+      scaredUntil: 0,
     };
     this.choosePlant(butterfly);
     this.flock.push(butterfly);
+  }
+
+  /** A plant was tapped: butterflies near it fly off or dart away. */
+  startle(point: Point, now: number, s: AmbianceSettings) {
+    for (const butterfly of this.flock) {
+      if (butterfly.state === "sitting") {
+        // Judge a sitting one from where it actually is.
+        const near = Math.hypot(butterfly.x - point.x, butterfly.y - butterfly.z - point.y) <= s.scareReach;
+        if (!near || s.scareReach <= 0) continue;
+        this.takeOff(butterfly);
+      }
+      startle(butterfly, point, now, s);
+    }
   }
 
   private takeOff(butterfly: Butterfly) {
@@ -334,7 +354,8 @@ export class ButterflySystem {
         const dz = tz - butterfly.z;
         const distance = Math.hypot(dx, dy, dz);
 
-        if (perch && distance < 2.5 && running) {
+        const scared = now < butterfly.scaredUntil;
+        if (perch && distance < 2.5 && running && !scared) {
           butterfly.state = "sitting";
           butterfly.sitLeft = s.butterflyRest * random(0.6, 1.4);
           butterfly.nextBask = now + random(0.8, 2);
@@ -352,7 +373,8 @@ export class ButterflySystem {
             wantX += (-dy / ground) * sway;
             wantY += (dx / ground) * sway * 0.6;
           }
-          const ease = Math.min(1, dt * (distance < 30 ? 5 : 2));
+          // Startled, it barely steers, so the dart carries it off.
+          const ease = Math.min(1, dt * (scared ? 0.5 : distance < 30 ? 5 : 2));
           butterfly.vx += (wantX - butterfly.vx) * ease;
           butterfly.vy += (wantY - butterfly.vy) * ease;
           butterfly.vz += (wantZ - butterfly.vz) * ease;
@@ -386,7 +408,9 @@ export class ButterflySystem {
         butterfly.sitting.style.opacity = opacity.toFixed(3);
         butterfly.shadow.style.opacity = "0";
       } else {
-        // Face the way it flies over the ground (0° is up the screen), turning smoothly.
+        // Face the way it flies over the ground (0° is up the screen), turning
+        // smoothly. The body drawing's head is at its bottom, so the rig is
+        // turned half round on top of the heading.
         if (Math.hypot(butterfly.vx, butterfly.vy) > 3) {
           const target = (Math.atan2(butterfly.vx, -butterfly.vy) * 180) / Math.PI;
           const turn = ((target - butterfly.heading + 540) % 360) - 180;
@@ -400,7 +424,7 @@ export class ButterflySystem {
         const bob = -s.butterflyBob * 0.5 * (1 - Math.cos(butterfly.flap)) * glide;
 
         butterfly.rig.style.zIndex = String(depthOrder(butterfly.y));
-        butterfly.rig.style.transform = `translate(${butterfly.x.toFixed(2)}px, ${(butterfly.y - butterfly.z + bob).toFixed(2)}px) scale(1, ${FLIGHT_SQUASH.toFixed(3)}) rotate(${butterfly.heading.toFixed(1)}deg)`;
+        butterfly.rig.style.transform = `translate(${butterfly.x.toFixed(2)}px, ${(butterfly.y - butterfly.z + bob).toFixed(2)}px) scale(1, ${FLIGHT_SQUASH.toFixed(3)}) rotate(${(butterfly.heading + 180).toFixed(1)}deg)`;
         butterfly.rig.style.opacity = opacity.toFixed(3);
         butterfly.shadow.style.transform = `translate(${butterfly.x.toFixed(2)}px, ${butterfly.y.toFixed(2)}px) scale(${(0.4 + 0.6 * spread).toFixed(3)}, 1)`;
         butterfly.shadow.style.opacity = (SHADOW_OPACITY * opacity * (1 - Math.min(1, butterfly.z / 160))).toFixed(3);

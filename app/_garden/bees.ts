@@ -1,5 +1,5 @@
 import type { AmbianceSettings } from "./ambiance-settings";
-import { depthOrder, GRID_BOUNDS, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, worldToTile } from "./geometry";
+import { depthOrder, GRID_BOUNDS, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, worldToTile, type Point } from "./geometry";
 import { ART_TO_WORLD, leafSource, type Source, type WindSample } from "./leaves";
 import type { GardenItem } from "./garden-data";
 
@@ -13,6 +13,9 @@ import type { GardenItem } from "./garden-data";
  * it (bees stack by depth with the plants and leaves). It steers toward where
  * it wants to be with a little lag and a jittery buzz, gusts shove it off
  * course, and it turns to face the way it flies. A tiny shadow sits under it.
+ *
+ * Tapping a plant startles the bees near it (they dart off, then settle), and
+ * while it stays selected some of them go and circle it (beeAttract).
  *
  * The elements are made and moved here, never by React.
  */
@@ -50,15 +53,47 @@ type Bee = {
   /** -1..1: which way it faces, eased so a turn flips it through thin. */
   facing: number;
   buzzPhase: number;
+  /** Until then it flies free, startled, without steering home. */
+  scaredUntil: number;
+  /** A plant to switch to once it has calmed down (the selected one), or -1. */
+  nextPlant: number;
 };
 
 const random = (low: number, high: number) => low + Math.random() * (high - low);
+
+/** Something flying, as far as a scare is concerned. */
+type Flier = { x: number; y: number; z: number; vx: number; vy: number; vz: number; scaredUntil: number };
+
+/**
+ * A tap on a plant startles fliers near it (`point` is the middle of the
+ * plant's drawing, in world pixels as drawn): each darts away from it and up,
+ * harder the nearer it was, and flies free for `scareTime`. Returns whether
+ * this one was near enough.
+ */
+export function startle(flier: Flier, point: Point, now: number, s: AmbianceSettings) {
+  if (s.scareReach <= 0) return false;
+  const dx = flier.x - point.x;
+  const dy = flier.y - flier.z - point.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > s.scareReach) return false;
+  const push = s.scarePush * (0.6 + 0.4 * (1 - distance / s.scareReach));
+  const away = distance > 0.5 ? { x: dx / distance, y: dy / distance } : { x: Math.random() < 0.5 ? -1 : 1, y: -1 };
+  flier.vx += away.x * push;
+  flier.vy += random(-0.3, 0.3) * push;
+  // Up on screen is up in the air: dart upward whichever side it was on.
+  flier.vz += (-away.y * 0.5 + 0.6) * push;
+  flier.scaredUntil = now + s.scareTime * random(0.8, 1.2);
+  return true;
+}
 
 export class BeeSystem {
   private bees: Bee[] = [];
   private sources: Source[] = [];
   private nextBee = 0;
   private extra = 0;
+  /** The selected plant, an index into the sources, or -1. */
+  private selected = -1;
+  private selectedId: string | null = null;
 
   constructor(private container: HTMLElement) {}
 
@@ -68,8 +103,26 @@ export class BeeSystem {
 
   setSources(items: GardenItem[]) {
     this.sources = items.map(leafSource);
+    this.selected = this.sources.findIndex((source) => source.id === this.selectedId);
     // Bees visiting a plant that is gone pick another.
-    for (const bee of this.bees) if (bee.plant >= this.sources.length) this.choosePlant(bee);
+    for (const bee of this.bees) {
+      if (bee.nextPlant >= this.sources.length) bee.nextPlant = -1;
+      if (bee.plant >= this.sources.length) this.choosePlant(bee);
+    }
+  }
+
+  /** A plant was tapped: startle the bees near it. */
+  startle(point: Point, now: number, s: AmbianceSettings) {
+    for (const bee of this.bees) startle(bee, point, now, s);
+  }
+
+  /** The selected plant (or null): a share of the bees go and circle it once they have calmed down. */
+  setSelected(id: string | null, s: AmbianceSettings) {
+    this.selectedId = id;
+    this.selected = id === null ? -1 : this.sources.findIndex((source) => source.id === id);
+    for (const bee of this.bees) {
+      bee.nextPlant = this.selected >= 0 && !bee.leaving && bee.plant !== this.selected && Math.random() < s.beeAttract ? this.selected : -1;
+    }
   }
 
   /** One more bee, over the usual count, until it leaves (admin "Bee now"). */
@@ -88,19 +141,26 @@ export class BeeSystem {
     this.extra = 0;
   }
 
-  /** A new plant to circle: one of the nearest few, never the one it just left. */
-  private choosePlant(bee: Bee, settings?: AmbianceSettings) {
+  /**
+   * A new plant to circle: `plant` if given, else the selected plant (for a
+   * share of bees), else one of the nearest few, never the one it just left.
+   */
+  private choosePlant(bee: Bee, settings?: AmbianceSettings, plant = -1) {
     if (this.sources.length === 0) {
       bee.plant = -1;
       bee.leaving = true;
       return;
     }
-    const nearest = this.sources
-      .map((source, index) => ({ index, distance: Math.hypot(source.x - bee.x, source.groundY - bee.y) }))
-      .filter(({ index }) => index !== bee.plant || this.sources.length === 1)
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 3);
-    const next = this.sources[(bee.plant = nearest[Math.floor(Math.random() * nearest.length)].index)];
+    if (plant < 0 && this.selected >= 0 && this.selected !== bee.plant && Math.random() < (settings?.beeAttract ?? 0)) plant = this.selected;
+    if (plant < 0) {
+      const nearest = this.sources
+        .map((source, index) => ({ index, distance: Math.hypot(source.x - bee.x, source.groundY - bee.y) }))
+        .filter(({ index }) => index !== bee.plant || this.sources.length === 1)
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 3);
+      plant = nearest[Math.floor(Math.random() * nearest.length)].index;
+    }
+    const next = this.sources[(bee.plant = plant)];
     const circle = settings?.beeCircle ?? 16;
     bee.radius = circle * random(0.7, 1.3);
     // Somewhere around the top half of the drawing, where the flowers would be.
@@ -157,6 +217,8 @@ export class BeeSystem {
       presence: 1,
       facing: -side,
       buzzPhase: random(0, Math.PI * 2),
+      scaredUntil: 0,
+      nextPlant: -1,
     };
     this.choosePlant(entry, s);
     this.bees.push(entry);
@@ -191,13 +253,19 @@ export class BeeSystem {
       let tx: number;
       let ty: number;
       let tz: number;
+      const scared = now < bee.scaredUntil;
+      // Calmed down after a scare (or not scared at all): off to the selected plant, if it was drawn there.
+      if (!scared && bee.nextPlant >= 0 && !bee.leaving) {
+        this.choosePlant(bee, s, bee.nextPlant);
+        bee.nextPlant = -1;
+      }
       const plant = bee.leaving ? null : this.sources[bee.plant];
       if (plant) {
         bee.angle += bee.angleSpeed * dt;
         tx = plant.x + bee.radius * Math.cos(bee.angle);
         ty = plant.groundY + bee.radius * 0.6 * Math.sin(bee.angle);
         tz = bee.height + 3 * Math.sin(bee.angle * 2.3);
-        if (Math.hypot(bee.x - tx, bee.y - ty, bee.z - tz) < bee.radius * 2) bee.stayLeft -= dt;
+        if (!scared && Math.hypot(bee.x - tx, bee.y - ty, bee.z - tz) < bee.radius * 2) bee.stayLeft -= dt;
         if (bee.stayLeft <= 0) {
           bee.visitsLeft -= 1;
           if (bee.visitsLeft <= 0) {
@@ -224,7 +292,8 @@ export class BeeSystem {
         dy *= s.beeSpeed / length;
         dz *= s.beeSpeed / length;
       }
-      const ease = Math.min(1, dt * 4);
+      // Startled, it barely steers, so the dart carries it off.
+      const ease = Math.min(1, dt * (scared ? 0.6 : 4));
       const jitter = s.beeBuzz * 120 * dt;
       bee.vx += (dx - bee.vx) * ease + random(-jitter, jitter);
       bee.vy += (dy - bee.vy) * ease + random(-jitter, jitter) * 0.6;

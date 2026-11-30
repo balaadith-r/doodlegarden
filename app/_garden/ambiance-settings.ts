@@ -110,6 +110,15 @@ export type AmbianceSettings = {
   butterflyVisits: number;
   /** How hard a gust pushes butterflies, in garden pixels a second. A strong gust also blows sitting ones off. */
   butterflyGustPush: number;
+
+  /** How near a tapped plant bees and butterflies get startled, in garden pixels. 0 turns it off. */
+  scareReach: number;
+  /** How hard startled insects dart away, in garden pixels a second. */
+  scarePush: number;
+  /** Seconds startled insects fly free before they settle back down. */
+  scareTime: number;
+  /** 0..1: the share of bees that go and circle the selected plant (after the scare). 0 turns it off. */
+  beeAttract: number;
 };
 
 export const DEFAULTS: AmbianceSettings = {
@@ -157,6 +166,10 @@ export const DEFAULTS: AmbianceSettings = {
   butterflyBask: 3,
   butterflyVisits: 3,
   butterflyGustPush: 45,
+  scareReach: 70,
+  scarePush: 110,
+  scareTime: 1.2,
+  beeAttract: 0.6,
 };
 
 export type NumberSetting = Exclude<keyof AmbianceSettings, "paused" | "windFrom">;
@@ -205,6 +218,10 @@ export const NUMBER_SETTINGS: { group: string; key: NumberSetting; label: string
   { group: "Butterflies", key: "butterflyBask", label: "Wings open every (s)", min: 0.5, max: 15, step: 0.5 },
   { group: "Butterflies", key: "butterflyVisits", label: "Plants a trip", min: 1, max: 10, step: 1 },
   { group: "Butterflies", key: "butterflyGustPush", label: "Gust push", min: 0, max: 300, step: 5 },
+  { group: "Selecting a plant", key: "scareReach", label: "Scare reach", min: 0, max: 250, step: 5 },
+  { group: "Selecting a plant", key: "scarePush", label: "Scare push", min: 0, max: 300, step: 5 },
+  { group: "Selecting a plant", key: "scareTime", label: "Scared for (s)", min: 0.2, max: 4, step: 0.1 },
+  { group: "Selecting a plant", key: "beeAttract", label: "Bees drawn to it", min: 0, max: 1, step: 0.05 },
 ];
 
 const WIND_FROM: WindFrom[] = ["left", "right", "random"];

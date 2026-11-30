@@ -195,7 +195,7 @@ export function GardenCanvas() {
   // Swaying, breathing, wind, drifting leaves and bees. All of it eases still
   // in edit mode. Selecting a plant outside it does not stop anything: the
   // other plants, the leaves and the bees fade back but keep moving.
-  const motion = useAmbiance(worldRef, ambianceLayerRef, items, !isEditing, selectedItem !== null || placingPlant !== null);
+  const motion = useAmbiance(worldRef, ambianceLayerRef, items, !isEditing, selectedItem !== null || placingPlant !== null, isEditing ? null : (selectedItem?.id ?? null));
 
   // The camera lives in a ref and is written to the DOM at most once per
   // frame. Panning and zooming never re-render React.
@@ -359,7 +359,7 @@ export function GardenCanvas() {
       const hit = plantAt(items, screenToWorld(point, camera), PLANT_TAP_SLOP / camera.scale);
       const selecting = hit && !sameTile(hit.tile, activeTile);
       setSelectedTile(selecting ? hit.tile : null);
-      if (selecting) motion.wiggle(hit.id);
+      if (selecting) motion.tapped(hit.id);
       return;
     }
     const tile = tileAt(point);

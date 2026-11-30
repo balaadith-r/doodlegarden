@@ -49,14 +49,14 @@ const HARD_CAP = 40;
 export type WindSample = { breeze: number; gust: number };
 
 /** A planted plant's drawn ink, in world pixels, and the spot it stands on (x, groundY). Leaves come off it; bees visit it. */
-export type Source = { x: number; groundY: number; left: number; top: number; width: number; height: number };
+export type Source = { id: string; x: number; groundY: number; left: number; top: number; width: number; height: number };
 
 export function leafSource(item: GardenItem): Source {
   const base = tileCenter(item.tile);
   const { anchor, height, ink, width } = item.art;
   const left = base.x - anchor.x * width + ink.x * width;
   const top = base.y - anchor.y * height + ink.y * height;
-  return { x: base.x, groundY: base.y, left, top, width: ink.width * width, height: ink.height * height };
+  return { id: item.id, x: base.x, groundY: base.y, left, top, width: ink.width * width, height: ink.height * height };
 }
 
 type Leaf = {

@@ -6,7 +6,7 @@ import type { GardenItem } from "./garden-data";
 import { GRID_BOUNDS, tileCenter } from "./geometry";
 import { BeeSystem } from "./bees";
 import { ButterflySystem } from "./butterflies";
-import { LeafSystem, type WindSample } from "./leaves";
+import { LeafSystem, leafSource, type WindSample } from "./leaves";
 
 /**
  * The garden's ambiance (TODO 11): plants sway, breathe, lean in wind gusts
@@ -88,8 +88,10 @@ export function useAmbiance(
   layerRef: React.RefObject<HTMLElement | null>,
   items: GardenItem[],
   active: boolean,
-  /** True while the plants are faded back (a plant is selected): leaves and bees fade with them. */
+  /** True while the plants are faded back (a plant is selected): leaves and insects fade with them. */
   dimmed: boolean,
+  /** The selected plant outside edit mode (a GardenItem id): a share of the bees go and circle it. */
+  selectedId: string | null,
 ) {
   const settings = ambianceSettings.useValue();
   const settingsRef = useRef(settings);
@@ -341,17 +343,30 @@ export function useAmbiance(
     [],
   );
 
-  /** A little shake for a plant that was just tapped. */
-  const wiggle = useCallback(
+  useEffect(() => {
+    beesRef.current?.setSelected(selectedId, settingsRef.current);
+  }, [selectedId]);
+
+  /** A plant was just tapped: it gives a little shake, and the bees and butterflies near it are startled. */
+  const tapped = useCallback(
     (id: string) => {
       const plant = plantsRef.current.get(id);
       if (!plant || !runningRef.current || reducedRef.current || prefersReducedMotion()) return;
+      const s = settingsRef.current;
       // A kick to the spring: it swings out about `wiggle` degrees and wobbles back.
-      plant.velocity += (plant.angle > 0 ? -1 : 1) * settingsRef.current.wiggle * 2 * Math.PI * settingsRef.current.stiffness;
+      plant.velocity += (plant.angle > 0 ? -1 : 1) * s.wiggle * 2 * Math.PI * s.stiffness;
+      const item = itemsRef.current.find((entry) => entry.id === id);
+      if (item) {
+        const ink = leafSource(item);
+        const middle = { x: ink.left + ink.width / 2, y: ink.top + ink.height / 2 };
+        const now = performance.now() / 1000;
+        beesRef.current?.startle(middle, now, s);
+        butterfliesRef.current?.startle(middle, now, s);
+      }
       ensureRunning();
     },
     [ensureRunning],
   );
 
-  return { wiggle };
+  return { tapped };
 }
