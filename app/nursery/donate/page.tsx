@@ -11,7 +11,8 @@ export const metadata: Metadata = {
 export default function DonatePage() {
   return (
     <main className="garden-home">
-      <SiteHeader />
+      {/* Still part of the Nursery: Cancel goes back to it. */}
+      <SiteHeader current="Nursery" />
       <InventoryView mode="donate" />
     </main>
   );

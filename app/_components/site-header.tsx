@@ -1,8 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 
+type NavLabel = "Nursery" | "Inventory" | "Plant New" | "Me";
+
 type NavItem = {
-  label: string;
+  label: NavLabel;
   className: string;
   /** Pages that exist are links; the rest stay buttons until they are built. */
   href?: string;
@@ -45,11 +47,12 @@ const navigation: readonly NavItem[] = [
 ];
 
 /**
- * The nav bar. `locked` greys it out and stops it working, for pages that
- * must be finished or left their own way, such as Plant New (Discard, or
- * Proceed after the rarity reveal).
+ * The nav bar. `current` names the page you're on: its title is greyed out
+ * and can't be clicked (so it can't reload the page), and the others work.
+ * `locked` greys out every title and stops them all working, for steps that
+ * must be finished their own way, such as the rarity reveal (Proceed).
  */
-export function SiteHeader({ locked = false }: { locked?: boolean }) {
+export function SiteHeader({ current, locked = false }: { current?: NavLabel; locked?: boolean }) {
   return (
     <header className="garden-header">
       <h1 className="sr-only">doodlegarden</h1>
@@ -64,9 +67,9 @@ export function SiteHeader({ locked = false }: { locked?: boolean }) {
             </span>
           );
 
-          if (locked) {
+          if (locked || label === current) {
             return (
-              <a aria-disabled="true" className={`nav-link ${className} is-locked`} key={label} role="link">
+              <a aria-current={label === current ? "page" : undefined} aria-disabled="true" className={`nav-link ${className} is-locked`} key={label} role="link">
                 {content}
               </a>
             );

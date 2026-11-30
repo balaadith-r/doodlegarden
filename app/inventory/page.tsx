@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function InventoryPage() {
   return (
     <main className="garden-home">
-      <SiteHeader />
+      <SiteHeader current="Inventory" />
       <InventoryView mode="browse" />
     </main>
   );

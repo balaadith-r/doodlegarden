@@ -9,7 +9,7 @@ import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
 import { donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
 import { noticeConfetti } from "../_nursery/nursery-notice";
-import { FilterIcon, FilterMenu, gridStyle, Pager, useCardGrid, useSwipePages } from "./card-grid";
+import { FilterIcon, FilterMenu, gridStyle, HomeButton, Pager, useCardGrid, useSwipePages } from "./card-grid";
 import { deletePlant, useInventory, type InventoryPlant } from "./inventory";
 import { PlantCard } from "./plant-card";
 import { rarityRank } from "../_rarity/rarity";
@@ -147,7 +147,7 @@ export function InventoryView(props: InventoryViewProps) {
       props.onPick(plant);
       return;
     }
-    if (busy) return;
+    if (busy || (donating && donated.has(plant.id))) return;
     setSelection((current) => (current?.id === plant.id ? null : { id: plant.id, confirming: false }));
   }
 
@@ -208,17 +208,19 @@ export function InventoryView(props: InventoryViewProps) {
             open={menuOpen}
           />
         ) : null}
-        {/* Every page's back goes home, since there is no home button. Over
-            the garden, that just closes the picker; choosing a plant to
-            donate, it goes back to the Nursery. */}
+        {/* The way out: home to the garden on the Inventory page; over the
+            garden, an arrow back that just closes the picker; choosing a
+            plant to donate, Cancel back to the Nursery. */}
         {onCancel ? (
-          <button className="inventory-back" onClick={onCancel} type="button">
-            back
+          <button aria-label="Back" className="icon-button" onClick={onCancel} type="button">
+            <Image alt="" height={15} src="/figma/plant-new/undo.svg" width={16} />
           </button>
-        ) : (
-          <Link className="inventory-back" href={donating ? "/nursery" : "/"}>
-            back
+        ) : donating ? (
+          <Link className="inventory-back inventory-cancel" href="/nursery">
+            CANCEL
           </Link>
+        ) : (
+          <HomeButton />
         )}
       </div>
 
@@ -232,9 +234,11 @@ export function InventoryView(props: InventoryViewProps) {
               const actionsOnLeft = index % grid.columns === grid.columns - 1;
               return (
                 <li className={`inventory-cell${isSelected ? " is-selected" : ""}${isDonated ? " is-done" : ""}`} key={plant.id}>
+                  {/* Plants already donated are greyed out and can't be picked. */}
                   <button
+                    aria-disabled={isDonated || undefined}
                     aria-label={isDonated ? `“${plant.name}”, already donated` : undefined}
-                    aria-pressed={props.mode === "pick" ? undefined : isSelected}
+                    aria-pressed={props.mode === "pick" || isDonated ? undefined : isSelected}
                     className="inventory-card-button"
                     onClick={() => choose(plant)}
                     type="button"
@@ -243,24 +247,18 @@ export function InventoryView(props: InventoryViewProps) {
                   </button>
                   {isSelected && donating ? (
                     <div className={actionsOnLeft ? "inventory-actions is-single is-left" : "inventory-actions is-single"}>
-                      {isDonated ? (
-                        <button autoFocus className="inventory-action card-action-wide" disabled type="button">
-                          Donated
-                        </button>
-                      ) : (
-                        // One button that asks again before it acts: Donate, then Confirm.
-                        <button
-                          aria-busy={busy}
-                          autoFocus
-                          className="inventory-action card-action-wide"
-                          disabled={busy}
-                          key={selected.confirming ? "confirm" : "donate"}
-                          onClick={() => (selected.confirming ? donate(plant) : setSelection({ id: plant.id, confirming: true }))}
-                          type="button"
-                        >
-                          {selected.confirming ? "Confirm" : "Donate"}
-                        </button>
-                      )}
+                      {/* One button that asks again before it acts: Donate, then Confirm. */}
+                      <button
+                        aria-busy={busy}
+                        autoFocus
+                        className="inventory-action card-action-wide"
+                        disabled={busy}
+                        key={selected.confirming ? "confirm" : "donate"}
+                        onClick={() => (selected.confirming ? donate(plant) : setSelection({ id: plant.id, confirming: true }))}
+                        type="button"
+                      >
+                        {selected.confirming ? "Confirm" : "Donate"}
+                      </button>
                     </div>
                   ) : isSelected ? (
                     <div className={actionsOnLeft ? "inventory-actions is-left" : "inventory-actions"}>

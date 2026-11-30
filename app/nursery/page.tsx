@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function NurseryPage() {
   return (
     <main className="garden-home">
-      <SiteHeader />
+      <SiteHeader current="Nursery" />
       <NurseryView />
     </main>
   );

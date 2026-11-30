@@ -37,11 +37,9 @@ const RIG = {
   body: { src: `${ART}/butterfly-body.svg`, x: 7.7, y: 0.5, width: 3, height: 10, origin: "50% 50%" },
   right: { src: `${ART}/butterfly-wing-right.svg`, x: 8.4, y: 0, width: 9, height: 12, origin: "11% 50%" },
 };
-/** The side-on drawings for sitting: wings closed up, and opened down. */
-const SITTING = {
-  closed: { src: `${ART}/butterfly-wings-up.svg`, width: 13, height: 12 },
-  open: { src: `${ART}/butterfly-wings-down.svg`, width: 18, height: 13 },
-};
+/** The side-on drawing for sitting, wings closed up, and the box it sits in (feet near the bottom middle). */
+const SITTING = { src: `${ART}/butterfly-wings-up.svg`, width: 13, height: 12 };
+const SITTING_BOX = { width: 18, height: 13 };
 /**
  * How far the flying rig is tipped back, in degrees, so it lies on a slant
  * like the garden's ground (a little steeper than flat on the ground, which
@@ -55,8 +53,6 @@ const GROUND_SQUASH = TILE_HALF_HEIGHT / TILE_HALF_WIDTH;
 const EDGE = GRID_BOUNDS.width / 2 + 30;
 const SHADOW_OPACITY = 0.12;
 const FADE_OUT = 0.8;
-/** How long one slow opening of the wings lasts while sitting, in seconds. */
-const BASK_LENGTH = 1.1;
 
 /** A plant butterflies can land on: its tips in world pixels as drawn upright, and the spot it sways around. */
 type Perch = { id: string; anchor: Point; groundY: number; tips: Point[] };
@@ -68,8 +64,6 @@ type Butterfly = {
   frame: HTMLDivElement;
   wings: [HTMLImageElement, HTMLImageElement];
   sitting: HTMLDivElement;
-  closed: HTMLImageElement;
-  open: HTMLImageElement;
   shadow: HTMLDivElement;
   x: number;
   y: number;
@@ -82,8 +76,6 @@ type Butterfly = {
   plant: number;
   tip: number;
   sitLeft: number;
-  nextBask: number;
-  baskStart: number;
   visitsLeft: number;
   exitX: number;
   leaving: boolean;
@@ -225,15 +217,13 @@ export class ButterflySystem {
     });
 
     // Sitting: the feet are near the bottom middle of the side-on drawings.
-    const sitWidth = SITTING.open.width * scale;
-    const sitHeight = SITTING.open.height * scale;
+    const sitWidth = SITTING_BOX.width * scale;
+    const sitHeight = SITTING_BOX.height * scale;
     const sitting = box(sitWidth, sitHeight, 0.9);
     sitting.style.display = "none";
-    const closed = image(SITTING.closed.src, SITTING.closed.width * scale, SITTING.closed.height * scale);
-    Object.assign(closed.style, { left: `${(sitWidth - SITTING.closed.width * scale) / 2}px`, bottom: `${sitHeight * 0.05}px` });
-    const open = image(SITTING.open.src, sitWidth, sitHeight);
-    Object.assign(open.style, { left: "0px", top: "0px", display: "none" });
-    sitting.append(closed, open);
+    const closed = image(SITTING.src, SITTING.width * scale, SITTING.height * scale);
+    Object.assign(closed.style, { left: `${(sitWidth - SITTING.width * scale) / 2}px`, bottom: `${sitHeight * 0.05}px` });
+    sitting.append(closed);
 
     const shadow = document.createElement("div");
     shadow.className = "garden-leaf-shadow";
@@ -251,8 +241,6 @@ export class ButterflySystem {
       frame,
       wings: [parts[0], parts[2]],
       sitting,
-      closed,
-      open,
       shadow,
       x: side * EDGE,
       y: random(groundTop, groundBottom),
@@ -264,8 +252,6 @@ export class ButterflySystem {
       plant: -1,
       tip: 0,
       sitLeft: 0,
-      nextBask: 0,
-      baskStart: -10,
       visitsLeft: Math.max(1, Math.round(s.butterflyVisits * random(0.6, 1.4))),
       exitX: (Math.random() < 0.5 ? -1 : 1) * (EDGE + 60),
       leaving: false,
@@ -344,10 +330,6 @@ export class ButterflySystem {
         butterfly.y = perch.groundY + 1;
         butterfly.z = butterfly.y - tip.y;
         butterfly.sitLeft -= dt;
-        if (now >= butterfly.nextBask) {
-          butterfly.baskStart = now;
-          butterfly.nextBask = now + s.butterflyBask * random(0.6, 1.4) + BASK_LENGTH;
-        }
         // Done sitting, or blown off by a strong gust.
         if (butterfly.sitLeft <= 0 || !running || (Math.abs(gust) > 0.5 && s.butterflyGustPush > 0)) {
           if (running) this.takeOff(butterfly);
@@ -378,7 +360,6 @@ export class ButterflySystem {
         if (perch && distance < 2.5 && running && !scared) {
           butterfly.state = "sitting";
           butterfly.sitLeft = s.butterflyRest * random(0.6, 1.4);
-          butterfly.nextBask = now + random(0.8, 2);
           butterfly.mirror = Math.random() < 0.5 ? 1 : -1;
           butterfly.vx = butterfly.vy = butterfly.vz = 0;
         } else {
@@ -419,9 +400,6 @@ export class ButterflySystem {
       butterfly.sitting.style.display = sitting ? "block" : "none";
 
       if (sitting && perch) {
-        const basking = now - butterfly.baskStart < BASK_LENGTH && now - butterfly.baskStart > BASK_LENGTH * 0.2;
-        butterfly.closed.style.display = basking ? "none" : "block";
-        butterfly.open.style.display = basking ? "block" : "none";
         // In front of its own plant, leaning with it.
         butterfly.sitting.style.zIndex = String(depthOrder(perch.groundY) + 1);
         butterfly.sitting.style.transform = `translate(${butterfly.x.toFixed(2)}px, ${(butterfly.y - butterfly.z).toFixed(2)}px) rotate(${this.plantAngle(perch.id).toFixed(2)}deg) scale(${butterfly.mirror}, 1)`;

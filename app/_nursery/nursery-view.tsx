@@ -1,12 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { NurseryAdminBar } from "../_admin/nursery-admin-bar";
-import { FilterIcon, FilterMenu, gridStyle, Pager, useCardGrid, useSwipePages } from "../_inventory/card-grid";
+import { FilterIcon, FilterMenu, gridStyle, HomeButton, Pager, useCardGrid, useSwipePages } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
 import { PlantCard } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
@@ -146,7 +145,7 @@ export function NurseryView() {
   const swipe = useSwipePages((step) => goToPage(result.page + step));
 
   function choose(card: NurseryCard) {
-    if (busy) return;
+    if (busy || card.owned) return;
     setSelection((current) => (current?.id === card.id ? null : { id: card.id, confirming: false }));
   }
 
@@ -215,10 +214,7 @@ export function NurseryView() {
         <button className="nursery-donate" disabled={!hydrated || !canDonate} onClick={() => router.push("/nursery/donate")} type="button">
           Donate
         </button>
-        {/* Back goes home, since there is no home button. */}
-        <Link aria-label="Back to your garden" className="nursery-back" href="/">
-          <Image alt="" height={15} src="/figma/plant-new/undo.svg" width={16} />
-        </Link>
+        <HomeButton />
       </div>
 
       <div className="inventory-area" ref={areaRef} {...swipe}>
@@ -229,30 +225,33 @@ export function NurseryView() {
               // The button goes in the next column over, the one before for the last column.
               const actionsOnLeft = index % grid.columns === grid.columns - 1;
               return (
-                <li className={isSelected ? "inventory-cell is-selected" : "inventory-cell"} key={card.id}>
-                  <button aria-pressed={isSelected} className="inventory-card-button" onClick={() => choose(card)} type="button">
+                // Plants already in your inventory (your own donations too) are
+                // greyed out and can't be picked.
+                <li className={`inventory-cell${isSelected ? " is-selected" : ""}${card.owned ? " is-done" : ""}`} key={card.id}>
+                  <button
+                    aria-disabled={card.owned || undefined}
+                    aria-label={card.owned ? `“${card.name}”, already in your inventory` : undefined}
+                    aria-pressed={card.owned ? undefined : isSelected}
+                    className="inventory-card-button"
+                    onClick={() => choose(card)}
+                    type="button"
+                  >
                     <PlantCard ownLabel="You" plant={card} />
                   </button>
                   {isSelected ? (
                     <div className={actionsOnLeft ? "inventory-actions is-single is-left" : "inventory-actions is-single"}>
-                      {card.owned ? (
-                        <button autoFocus className="inventory-action card-action-wide" disabled type="button">
-                          {card.artist === null ? "Yours" : "Owned"}
-                        </button>
-                      ) : (
-                        // One button that asks again before it acts: Add Plant, then Confirm.
-                        <button
-                          aria-busy={busy}
-                          autoFocus
-                          className="inventory-action card-action-wide"
-                          disabled={busy}
-                          key={selected.confirming ? "confirm" : "add"}
-                          onClick={() => (selected.confirming ? add(card) : setSelection({ id: card.id, confirming: true }))}
-                          type="button"
-                        >
-                          {selected.confirming ? "Confirm" : "Add Plant"}
-                        </button>
-                      )}
+                      {/* One button that asks again before it acts: Add Plant, then Confirm. */}
+                      <button
+                        aria-busy={busy}
+                        autoFocus
+                        className="inventory-action card-action-wide"
+                        disabled={busy}
+                        key={selected.confirming ? "confirm" : "add"}
+                        onClick={() => (selected.confirming ? add(card) : setSelection({ id: card.id, confirming: true }))}
+                        type="button"
+                      >
+                        {selected.confirming ? "Confirm" : "Add Plant"}
+                      </button>
                     </div>
                   ) : null}
                 </li>
@@ -277,7 +276,7 @@ export function NurseryView() {
               ? `No plants called “${search.trim()}”`
               : show === "mine"
                 ? "Nothing donated yet"
-                : "You have them all"}
+                : "Wait for new plants"}
           </p>
         </div>
       ) : null}

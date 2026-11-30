@@ -127,7 +127,7 @@ function PlantTags({ item, plant }: { item: GardenItem; plant: InventoryPlant })
     // Stacked over every plant and leaf, which stack by depth (depthOrder).
     <div className="garden-tags" style={{ left: origin.x + item.art.width / 2, top: origin.y + item.art.height, zIndex: OVER_GARDEN }}>
       <span className={`garden-tag rarity-mark rarity-${plant.rarity}`}>“{plant.name}”</span>
-      <span className="garden-tag garden-tag-owner">{plant.artist ? `By:${plant.artist}` : "Original"}</span>
+      <span className="garden-tag garden-tag-owner">{plant.artist ?? "Original"}</span>
     </div>
   );
 }

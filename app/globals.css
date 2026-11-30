@@ -215,14 +215,34 @@ button { font: inherit; }
 .inventory { display: flex; flex: 1; flex-direction: column; font-family: var(--font-hand), cursive; isolation: isolate; min-height: 0; position: relative; }
 /* The same view, laid over the garden when choosing a plant for a tile. */
 .inventory.is-picking { background: var(--paper); }
-.inventory-toolbar { align-items: center; display: flex; flex: none; gap: 12px; justify-content: space-between; margin-bottom: 1.26px; min-height: 31.26px; padding: 4.16px 14.57px 0; }
-.inventory-filter { position: relative; }
+/* The toolbar's spacing is the Figma Nursery's, so the 34.4 x 32 home box
+   fits: the cards start 12px lower than the first Inventory design, and the
+   pager sits 12px lower to make up for it. */
+.inventory-toolbar { align-items: center; display: flex; flex: none; gap: 12px; justify-content: space-between; margin-bottom: 8px; min-height: 32px; padding: 8.5px 9.7px 0 14.57px; }
+/* A flex box, so the button sits on no text line and centres in the toolbar.
+   The Inventory's button is nudged down by the 3.1px its icon is raised to
+   line up with "Showing:", so the icon box is centred on the home box. */
+.inventory-filter { display: flex; position: relative; }
+.inventory-filter-button { position: relative; top: 3.1px; }
 /* Back, from the Figma toolbar: a small boxed "back" on the right. A link home
    on the Inventory page, a button that closes the picker over the garden; flex
    centring makes the two look the same. The ::after widens what a finger can
    hit without changing the look. */
-.inventory-back { align-items: center; background: var(--paper); border: 1px solid var(--ink); color: var(--ink); cursor: pointer; display: flex; flex: none; font-family: inherit; font-size: 20px; height: 24.21px; justify-content: center; line-height: 1; margin: -4.8px -4.87px 0 auto; padding: 0.26em 0 0; position: relative; text-decoration: none; width: 52.31px; }
+.inventory-back { align-items: center; background: var(--paper); border: 1px solid var(--ink); color: var(--ink); cursor: pointer; display: flex; flex: none; font-family: inherit; font-size: 20px; height: 24.21px; justify-content: center; line-height: 1; margin: 0 0 0 auto; padding: 0.26em 0 0; position: relative; text-decoration: none; width: 52.31px; }
 .inventory-back::after { content: ""; inset: -10px -8px; position: absolute; }
+/* Cancel, when picking a plant to donate, with a little room each side. In
+   this font the capitals' middle sits 3px above the middle of a 20px line
+   (measured), so 6px of padding on top centres them in the box. */
+.inventory-cancel { padding: 0.3em 7px 0; width: auto; }
+/* A boxed icon at the right of a toolbar: the house home to the garden, or the
+   arrow back that closes the picker over the garden. The Nursery's first back
+   box (34.4 x 32), on every page. The ::after widens what a finger can hit. */
+.icon-button { align-items: center; background: var(--paper); border: 1px solid var(--ink); cursor: pointer; display: flex; flex: none; height: 32px; justify-content: center; padding: 0; position: relative; width: 34.4px; }
+.icon-button img { display: block; }
+.icon-button::after { content: ""; inset: -6px -8px; position: absolute; }
+.icon-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.inventory-toolbar > .icon-button { margin-left: auto; }
+.nursery-toolbar > .icon-button { margin: 0; }
 .inventory-back:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .inventory-filter-button { align-items: flex-start; background: none; border: 0; color: var(--ink); cursor: pointer; display: inline-flex; font-family: inherit; font-size: 24px; gap: 3.77px; line-height: 1; padding: 0; }
 .inventory-filter-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
@@ -272,7 +292,7 @@ button { font: inherit; }
 .inventory-trash-box { height: 113.33%; left: -10.26%; max-width: none; position: absolute; top: 0; width: 120.51%; }
 .inventory-trash-icon { height: auto; position: relative; width: calc(20.75 * var(--u)); }
 .inventory-veil { -webkit-backdrop-filter: blur(7.5px); backdrop-filter: blur(7.5px); background: rgb(187 187 187 / 0.12); inset: 0; position: absolute; z-index: 2; }
-.inventory-pager { align-items: center; display: flex; flex: none; justify-content: space-between; margin-top: 14.6px; padding: 0 33.37px clamp(12px, 3svh, 28px); }
+.inventory-pager { align-items: center; display: flex; flex: none; justify-content: space-between; margin-top: 14.6px; padding: 0 33.37px clamp(0px, calc(3svh - 12px), 16px); }
 .inventory-pager.is-hidden { visibility: hidden; }
 .inventory-page-button { background: none; border: 0; cursor: pointer; display: block; padding: 0; }
 .inventory-page-button img { display: block; }
@@ -287,24 +307,24 @@ button { font: inherit; }
 .inventory-empty p { margin: 0; }
 .inventory-empty a { color: inherit; pointer-events: auto; text-decoration: none; }
 .inventory-empty a:hover, .inventory-empty a:focus-visible { text-decoration: underline; }
-/* Picking a plant to donate: ones already in the Nursery are greyed out. */
+/* Greyed out and can't be picked: plants already donated (picking one to
+   donate) and Nursery plants already in your inventory. */
 .inventory-cell.is-done .plant-card { opacity: 0.45; }
-/* One wide button by a picked card (Add Plant or Donate, then Confirm on the
-   same button), centred in the next column over, or the one before for the
-   last column. From the Figma Nursery: 139 x 60 with 54px text. */
-.inventory-actions.is-single { left: calc(100% + 33 * var(--u)); }
-.inventory-actions.is-single.is-left { left: auto; right: calc(100% + 33 * var(--u)); }
-.card-action-wide { background: var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); font-size: calc(54 * var(--u)); white-space: nowrap; width: calc(139 * var(--u)); }
+.inventory-cell.is-done .inventory-card-button { cursor: default; }
+/* One button by a picked card (Add Plant or Donate, then Confirm on the same
+   button), the same size as the Inventory's Use, centred in the next column
+   over, or the one before for the last column. */
+.inventory-actions.is-single { left: calc(100% + 43.1 * var(--u)); }
+.inventory-actions.is-single.is-left { left: auto; right: calc(100% + 43.1 * var(--u)); }
+.card-action-wide { background: var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); font-size: calc(45 * var(--u)); white-space: nowrap; width: calc(117 * var(--u)); }
 .card-action-wide:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); cursor: default; }
 .card-action-wide[aria-busy="true"] { cursor: progress; }
 
-/* Nursery page: the Inventory's grid and pager under its own toolbar (filter,
-   search, Donate, back). Sizes from the Figma Nursery frame (402px wide). The
-   toolbar is taller than the Inventory's, so the cards start 12px lower, and
-   the pager sits 12px lower to make up for it. */
-.nursery-toolbar { gap: 7.5px; justify-content: flex-start; margin-bottom: 8px; min-height: 32px; padding: 8.5px 9.7px 0 14.57px; }
-.nursery .inventory-pager { padding-bottom: clamp(0px, calc(3svh - 12px), 16px); }
-.nursery-filter-button { margin-right: 3.5px; position: relative; }
+/* Nursery page: the Inventory's toolbar, grid and pager, with its own tools
+   in the toolbar (filter, search, Donate, home). Sizes from the Figma Nursery
+   frame (402px wide). */
+.nursery-toolbar { gap: 7.5px; justify-content: flex-start; }
+.nursery-filter-button { margin-right: 3.5px; position: relative; top: 0; }
 .nursery-filter-button .inventory-filter-icon { margin-top: 0; }
 .inventory-filter-button:disabled { cursor: default; opacity: 0.4; }
 /* With no words by the filter button, a dot on it says the sort or filter isn't the default. */
@@ -317,11 +337,9 @@ button { font: inherit; }
 .nursery-search input { -webkit-appearance: none; appearance: none; background: none; border: 0; border-radius: 0; color: var(--ink); flex: 1; font-family: inherit; font-size: 24px; height: 100%; line-height: 1; min-width: 0; outline: none; padding: 0.26em 0 0; }
 .nursery-search input::placeholder { color: var(--ink); opacity: 1; }
 .nursery-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
-.nursery-donate { background: var(--ink); border: 0; margin-left: auto; box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); cursor: pointer; flex: none; font-family: inherit; font-size: 28px; height: 32px; line-height: 1; padding: 0.26em 0 0; width: 96.5px; }
+.nursery-donate { background: var(--ink); border: 0; margin-left: auto; box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); cursor: pointer; flex: none; font-family: inherit; font-size: 28px; height: 32px; line-height: 1; padding: 0.26em 0 2px; width: 96.5px; }
 .nursery-donate:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); box-shadow: none; cursor: default; }
-.nursery-back { align-items: center; background: var(--paper); border: 1px solid var(--ink); display: flex; flex: none; height: 32px; justify-content: center; position: relative; width: 34.4px; }
-.nursery-back::after { content: ""; inset: -6px -8px; position: absolute; }
-.nursery-donate:focus-visible, .nursery-back:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.nursery-donate:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .nursery-no-matches { padding-left: 24px; padding-right: 24px; text-align: center; }
 /* The pop-up after adding or donating: over the page, which stays visible but
    can't be tapped, popping in like the reveal's You got, with the reveal's
@@ -329,7 +347,8 @@ button { font: inherit; }
 .nursery-notice-layer { align-items: center; display: flex; inset: 0; justify-content: center; padding: 0 16px 28px; position: absolute; z-index: 6; }
 .nursery-notice { align-items: center; animation: reveal-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); display: flex; flex-direction: column; max-width: 100%; padding: 19px 14px 27px; position: relative; text-align: center; width: 288px; }
 .nursery-notice p { font-size: 46px; line-height: 0.95; margin: 0; overflow-wrap: anywhere; }
-.nursery-notice-okay { background: var(--paper); border: 1px solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; font-size: 34px; height: 34px; line-height: 1; margin-top: 22px; padding: 0.26em 0 0; width: 66.7px; }
+/* Flex-centred like the Inventory's back: with padding alone the text sat below the box. */
+.nursery-notice-okay { align-items: center; background: var(--paper); border: 1px solid var(--ink); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; font-size: 34px; height: 34px; justify-content: center; line-height: 1; margin-top: 22px; padding: 0.2em 0 0; width: 66.7px; }
 .nursery-notice-okay:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .nursery-confetti { height: 0; left: 50%; pointer-events: none; position: absolute; top: 50%; width: 0; }
 

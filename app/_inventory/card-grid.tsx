@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /**
@@ -127,6 +128,15 @@ export function Pager({ label, onPage, page, pageCount }: { label: string; onPag
         <Image alt="" height={39.21} src="/figma/inventory/go-right.svg" width={54.3416} />
       </button>
     </nav>
+  );
+}
+
+/** The boxed house at the right of a toolbar: the way home to the garden, since the nav has no garden link. */
+export function HomeButton() {
+  return (
+    <Link aria-label="Home to your garden" className="icon-button" href="/">
+      <Image alt="" height={20} src="/figma/home.svg" width={19} />
+    </Link>
   );
 }
 

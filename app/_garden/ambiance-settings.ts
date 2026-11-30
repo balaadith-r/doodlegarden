@@ -104,8 +104,6 @@ export type AmbianceSettings = {
   butterflyBob: number;
   /** Seconds a butterfly sits on a plant before flying on (it varies ±40%). */
   butterflyRest: number;
-  /** Seconds between slow wing openings while it sits. */
-  butterflyBask: number;
   /** How many plants a butterfly lands on before it flies off (it varies ±40%). */
   butterflyVisits: number;
   /** How hard a gust pushes butterflies, in garden pixels a second. A strong gust also blows sitting ones off. */
@@ -165,7 +163,6 @@ export const DEFAULTS: AmbianceSettings = {
   butterflyFlap: 3.5,
   butterflyBob: 4,
   butterflyRest: 6,
-  butterflyBask: 3,
   butterflyVisits: 3,
   butterflyGustPush: 45,
   butterflyGustFlap: 1.1,
@@ -218,7 +215,6 @@ export const NUMBER_SETTINGS: { group: string; key: NumberSetting; label: string
   { group: "Butterflies", key: "butterflyFlap", label: "Flaps (/s)", min: 1, max: 15, step: 0.5 },
   { group: "Butterflies", key: "butterflyBob", label: "Bob", min: 0, max: 15, step: 0.5 },
   { group: "Butterflies", key: "butterflyRest", label: "Sit (s)", min: 1, max: 30, step: 0.5 },
-  { group: "Butterflies", key: "butterflyBask", label: "Sitting: wings open every (s)", min: 0.5, max: 15, step: 0.5 },
   { group: "Butterflies", key: "butterflyVisits", label: "Plants a trip", min: 1, max: 10, step: 1 },
   { group: "Butterflies", key: "butterflyGustPush", label: "Gust push", min: 0, max: 300, step: 5 },
   { group: "Butterflies", key: "butterflyGustFlap", label: "Gust flapping", min: 0, max: 4, step: 0.1 },

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { SiteHeader } from "../_components/site-header";
 import { PlantNew } from "../_drawing/plant-new";
 
 export const metadata: Metadata = {
@@ -10,8 +9,7 @@ export const metadata: Metadata = {
 export default function PlantNewPage() {
   return (
     <main className="garden-home">
-      {/* Discard, or Proceed after the rarity reveal, is the way out. */}
-      <SiteHeader locked />
+      {/* The nav bar is part of PlantNew, which locks it during the rarity reveal. */}
       <PlantNew />
     </main>
   );
