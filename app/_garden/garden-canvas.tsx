@@ -20,11 +20,11 @@ import { inventoryArt, useInventory, type InventoryPlant } from "../_inventory/i
 import { InventoryView } from "../_inventory/inventory-view";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import type { GardenItem } from "./garden-data";
-import { sameTile, tileCenter, tileDepth, tileKey, worldToTile, type GardenTile, type Point } from "./geometry";
+import { depthOrder, OVER_GARDEN, sameTile, tileCenter, tileDepth, tileKey, worldToTile, type GardenTile, type Point } from "./geometry";
 import { FenceLayer } from "./fence-layer";
 import { GridLayer } from "./grid-layer";
 import { pendingPlant, plantOnTile, stashTile, usePlacements } from "./layout";
-import { usePlantMotion } from "./plant-motion";
+import { useAmbiance } from "./ambiance";
 import { hintDismissedFlag } from "./stored-flag";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { AmbianceAdminPanel } from "../_admin/ambiance-admin-panel";
@@ -92,6 +92,9 @@ function drawOrder(a: GardenItem, b: GardenItem) {
 function PlantSprite({ item, dimmed }: { item: GardenItem; dimmed: boolean }) {
   const origin = spriteOrigin(item);
   const { anchor, height, width } = item.art;
+  // Stacked by how far down the ground it stands, shared with the drifting
+  // leaves, so a leaf behind a plant is drawn behind it.
+  const zIndex = depthOrder(tileCenter(item.tile).y);
   return (
     // Plants are plain images positioned in world pixels; the camera transform
     // scales them, so they never re-render while panning or zooming.
@@ -99,13 +102,13 @@ function PlantSprite({ item, dimmed }: { item: GardenItem; dimmed: boolean }) {
     <img
       alt={item.art.alt}
       className={dimmed ? "garden-plant is-dimmed" : "garden-plant"}
-      // The ambiance (usePlantMotion) finds the plant by this and sways it
+      // The ambiance (useAmbiance) finds the plant by this and sways it
       // around the spot it stands on.
       data-plant-id={item.id}
       draggable={false}
       height={height}
       src={item.art.src}
-      style={{ height, left: origin.x, top: origin.y, transformOrigin: `${anchor.x * 100}% ${anchor.y * 100}%`, width }}
+      style={{ height, left: origin.x, top: origin.y, transformOrigin: `${anchor.x * 100}% ${anchor.y * 100}%`, width, zIndex }}
       width={width}
     />
   );
@@ -121,7 +124,8 @@ function PlantSprite({ item, dimmed }: { item: GardenItem; dimmed: boolean }) {
 function PlantTags({ item, plant }: { item: GardenItem; plant: InventoryPlant }) {
   const origin = spriteOrigin(item);
   return (
-    <div className="garden-tags" style={{ left: origin.x + item.art.width / 2, top: origin.y + item.art.height }}>
+    // Stacked over every plant and leaf, which stack by depth (depthOrder).
+    <div className="garden-tags" style={{ left: origin.x + item.art.width / 2, top: origin.y + item.art.height, zIndex: OVER_GARDEN }}>
       <span className={`garden-tag rarity-mark rarity-${plant.rarity}`}>“{plant.name}”</span>
       <span className="garden-tag garden-tag-owner">{plant.artist ? `By:${plant.artist}` : "Original"}</span>
     </div>
@@ -155,6 +159,7 @@ export function GardenCanvas() {
   const pinchRef = useRef<Pinch | null>(null);
   const tapRef = useRef<Tap | null>(null);
   const resetRef = useRef<HTMLButtonElement>(null);
+  const ambianceLayerRef = useRef<HTMLDivElement>(null);
 
   const [editing, setEditing] = useState(false);
   const [hoverTile, setHoverTile] = useState<GardenTile | null>(null);
@@ -187,9 +192,10 @@ export function GardenCanvas() {
   const selectedItem = activeTile ? (items.find((item) => sameTile(item.tile, activeTile)) ?? null) : null;
   const selectedPlant = selectedItem ? (plants.find((plant) => plant.id === selectedItem.plantId) ?? null) : null;
 
-  // Swaying, breathing and wind. Plants ease still in edit mode. Selecting a
-  // plant outside it does not stop anything: the faded plants keep moving.
-  const motion = usePlantMotion(worldRef, items, !isEditing);
+  // Swaying, breathing, wind, drifting leaves and bees. All of it eases still
+  // in edit mode. Selecting a plant outside it does not stop anything: the
+  // other plants, the leaves and the bees fade back but keep moving.
+  const motion = useAmbiance(worldRef, ambianceLayerRef, items, !isEditing, selectedItem !== null || placingPlant !== null);
 
   // The camera lives in a ref and is written to the DOM at most once per
   // frame. Panning and zooming never re-render React.
@@ -500,6 +506,10 @@ export function GardenCanvas() {
         <GridLayer highlight={isEditing ? (activeTile ?? hoverTile) : null} showLines={isEditing} />
         <FenceLayer />
         <PlantLayer focusId={selectedItem?.id ?? null} items={items} placing={placingPlant !== null} />
+        {/* Leaves and bees: filled and emptied by the ambiance loop (leaves.ts,
+            bees.ts), never by React. They stack in among the plants by depth
+            (depthOrder). */}
+        <div aria-hidden className="garden-ambiance" ref={ambianceLayerRef} />
         {selectedItem && selectedPlant ? <PlantTags item={selectedItem} plant={selectedPlant} /> : null}
       </div>
       {/* The space under a selected plant is kept free for things shown with it

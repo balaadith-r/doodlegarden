@@ -44,6 +44,19 @@ export function tileDepth({ column, row }: GardenTile) {
   return column + row;
 }
 
+/**
+ * Stacking order (z-index) in the garden, shared by plants, leaves and bees.
+ * Depth is how far down the ground a spot is, in tiles (a tile centre's is
+ * column + row + 1), so anything further down is nearer the viewer and drawn
+ * over what is behind.
+ */
+export function depthOrder(groundY: number) {
+  return 10 + Math.round((groundY / TILE_HALF_HEIGHT) * 100);
+}
+
+/** Over everything in the garden, whatever its depth: the selected plant's tags. */
+export const OVER_GARDEN = 100000;
+
 export function tileKey({ column, row }: GardenTile) {
   return `${column}:${row}`;
 }

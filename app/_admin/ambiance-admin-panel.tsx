@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ambianceSettings, DEFAULTS, NUMBER_SETTINGS, requestGust, type WindFrom } from "../_garden/ambiance-settings";
+import { ambianceSettings, DEFAULTS, NUMBER_SETTINGS, sendAmbianceCommand, type WindFrom } from "../_garden/ambiance-settings";
 
 /** Keeps the garden's pan, pinch and taps away from the panel. */
 function stopPropagation(event: React.SyntheticEvent) {
@@ -49,8 +49,14 @@ export function AmbianceAdminPanel() {
             <input checked={settings.paused} onChange={(event) => ambianceSettings.update((current) => ({ ...current, paused: event.target.checked }))} type="checkbox" />
             Pause
           </label>
-          <button className="admin-bar-button" onClick={requestGust} type="button">
+          <button className="admin-bar-button" onClick={() => sendAmbianceCommand("gust")} type="button">
             Gust now
+          </button>
+          <button className="admin-bar-button" onClick={() => sendAmbianceCommand("leaves")} type="button">
+            Leaves now
+          </button>
+          <button className="admin-bar-button" onClick={() => sendAmbianceCommand("bee")} type="button">
+            Bee now
           </button>
         </div>
         {groups.map((group) => (

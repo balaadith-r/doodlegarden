@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { ambianceSettings, onGustRequest, type AmbianceSettings } from "./ambiance-settings";
+import { ambianceSettings, onAmbianceCommand, type AmbianceSettings } from "./ambiance-settings";
 import type { GardenItem } from "./garden-data";
 import { GRID_BOUNDS, tileCenter } from "./geometry";
+import { BeeSystem } from "./bees";
+import { LeafSystem, type WindSample } from "./leaves";
 
 /**
- * The garden's ambiance (TODO 11), stage 1: plants sway, breathe, lean in
- * wind gusts that roll across the garden, and wiggle when tapped.
+ * The garden's ambiance (TODO 11): plants sway, breathe, lean in wind gusts
+ * that roll across the garden, and wiggle when tapped; leaves drift off them
+ * on the same wind (leaves.ts) and bees visit them (bees.ts).
  *
  * One requestAnimationFrame loop writes each plant's transform straight onto
  * its <img>, like the camera does, so React never re-renders per frame. Each
@@ -15,7 +18,7 @@ import { GRID_BOUNDS, tileCenter } from "./geometry";
  * and the spring follows with a little lag and overshoot, which is what makes
  * it look like it is being pushed rather than played back.
  *
- * It winds down (plants ease upright, then the loop stops) while `active` is
+ * It winds down (plants ease upright, leaves and bees fade, then the loop stops) while `active` is
  * false (edit mode) or the admin panel's Pause is on, and never runs for
  * people who ask for reduced motion. A hidden tab gets no frames at all.
  */
@@ -38,6 +41,9 @@ type Gust = { start: number; direction: 1 | -1; strength: number };
 
 // How far past the grid's middle a gust starts and ends, in world px.
 const GUST_EXTENT = GRID_BOUNDS.width / 2 + 60;
+// How far moving things fade while a plant is selected: the same as
+// .garden-plant.is-dimmed.
+const DIMMED = 0.3;
 // Steps longer than this are split, so stiff springs stay stable.
 const MAX_STEP = 1 / 120;
 // A tab coming back after a while should not see one giant step.
@@ -74,7 +80,15 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, items: GardenItem[], active: boolean) {
+export function useAmbiance(
+  worldRef: React.RefObject<HTMLElement | null>,
+  /** The layer the leaves and bees are added to and removed from. */
+  layerRef: React.RefObject<HTMLElement | null>,
+  items: GardenItem[],
+  active: boolean,
+  /** True while the plants are faded back (a plant is selected): leaves and bees fade with them. */
+  dimmed: boolean,
+) {
   const settings = ambianceSettings.useValue();
   const settingsRef = useRef(settings);
   const plantsRef = useRef(new Map<string, PlantState>());
@@ -88,6 +102,11 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
   const lastTimeRef = useRef(0);
   const reducedRef = useRef(false);
   const itemsRef = useRef(items);
+  const leavesSystemRef = useRef<LeafSystem | null>(null);
+  const beesRef = useRef<BeeSystem | null>(null);
+  const dimmedRef = useRef(dimmed);
+  /** Eases to DIMMED while dimmed, over about as long as the plants' fade. */
+  const shadeRef = useRef(dimmed ? DIMMED : 1);
 
   const clearTransforms = useCallback(() => {
     for (const plant of plantsRef.current.values()) {
@@ -102,6 +121,8 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
     const direction = windFrom === "left" ? 1 : windFrom === "right" ? -1 : Math.random() < 0.5 ? 1 : -1;
     gustsRef.current.push({ start: now, direction, strength: 0.7 + Math.random() * 0.5 });
     breezeDirectionRef.current = direction;
+    // Each gust brings a handful of leaves with it.
+    leavesSystemRef.current?.burst(now, settingsRef.current.leafGustBurst);
   }, []);
 
   const scheduleGust = useCallback((now: number) => {
@@ -141,7 +162,23 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
       const omega = 2 * Math.PI * s.stiffness;
       const damping = 2 * s.settle * omega;
       const breezeWave = 0.5 + 0.5 * Math.sin(now * 0.31) * Math.sin(now * 0.13 + 1);
+      const direction = breezeDirectionRef.current;
       let moving = running || energy > 0;
+
+      // The wind at a spot, shared by plants and leaves. Gusts: each spot
+      // feels the wind while the band passes over it, fluttering a little
+      // while it is held.
+      const windAt = (x: number, phase = 0): WindSample => {
+        let gust = 0;
+        for (const { direction: way, start, strength } of gustsRef.current) {
+          const behind = -GUST_EXTENT + (now - start) * s.gustSpeed - way * x;
+          if (behind <= 0 || behind >= 2 * rise + plateau) continue;
+          const push = behind < rise ? Math.sin((Math.PI / 2) * (behind / rise)) ** 2 : behind < rise + plateau ? 1 : Math.cos((Math.PI / 2) * ((behind - rise - plateau) / rise)) ** 2;
+          const flutter = 1 + 0.12 * Math.sin(now * 9 + phase) * Math.sin(now * 3.7 + x * 0.02);
+          gust += way * strength * push * flutter;
+        }
+        return { breeze: direction * breezeWave * (0.7 + 0.3 * Math.sin(now * 0.5 + x * 0.01)), gust };
+      };
 
       for (const plant of plantsRef.current.values()) {
         const sway =
@@ -150,17 +187,8 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
           (Math.sin(2 * Math.PI * s.swaySpeed * plant.swayFrequency * now + plant.swayPhase) +
             0.3 * Math.sin(2 * Math.PI * s.swaySpeed * plant.swayFrequency * 1.7 * now + plant.swayPhase * 2));
 
-        // Gusts: each plant leans with the wind while the band passes over it,
-        // fluttering a little while it is held over.
-        let wind = s.breeze * breezeDirectionRef.current * breezeWave * (0.7 + 0.3 * Math.sin(now * 0.5 + plant.x * 0.01));
-        for (const gust of gustsRef.current) {
-          const front = -GUST_EXTENT + (now - gust.start) * s.gustSpeed;
-          const behind = front - gust.direction * plant.x;
-          if (behind <= 0 || behind >= 2 * rise + plateau) continue;
-          const push = behind < rise ? Math.sin((Math.PI / 2) * (behind / rise)) ** 2 : behind < rise + plateau ? 1 : Math.cos((Math.PI / 2) * ((behind - rise - plateau) / rise)) ** 2;
-          const flutter = 1 + 0.12 * Math.sin(now * 9 + plant.swayPhase) * Math.sin(now * 3.7 + plant.x * 0.02);
-          wind += gust.direction * gust.strength * s.gustLean * push * flutter;
-        }
+        const sample = windAt(plant.x, plant.swayPhase);
+        const wind = s.breeze * sample.breeze + s.gustLean * sample.gust;
 
         const target = energy * plant.reach * (sway + wind);
         let left = frame;
@@ -174,6 +202,13 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
         const breathe = (energy * s.breatheAmount * plant.reach * Math.sin(2 * Math.PI * s.breatheSpeed * now + plant.breathePhase)) / 100;
         if (!moving && (Math.abs(plant.angle) > 0.01 || Math.abs(plant.velocity) > 0.05)) moving = true;
         plant.element.style.transform = `rotate(${plant.angle.toFixed(3)}deg) scale(${(1 - breathe / 2).toFixed(4)}, ${(1 + breathe).toFixed(4)})`;
+      }
+
+      shadeRef.current += ((dimmedRef.current ? DIMMED : 1) - shadeRef.current) * Math.min(1, frame * 12);
+      for (const critters of [leavesSystemRef.current, beesRef.current]) {
+        if (!critters) continue;
+        critters.update(now, frame, s, energy, shadeRef.current, running, windAt);
+        if (critters.count > 0) moving = true;
       }
 
       if (moving) {
@@ -210,6 +245,10 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
     }
   }, [settings, scheduleGust]);
 
+  useEffect(() => {
+    dimmedRef.current = dimmed;
+  }, [dimmed]);
+
   // Match each placed plant to its <img> after React has drawn them.
   useEffect(() => {
     itemsRef.current = items;
@@ -223,6 +262,8 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
       if (element) next.set(item.id, plantState(item, element, settingsRef.current, plantsRef.current.get(item.id)));
     }
     plantsRef.current = next;
+    leavesSystemRef.current?.setSources(items);
+    beesRef.current?.setSources(items);
   }, [items, worldRef]);
 
   useEffect(() => {
@@ -242,6 +283,8 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
         frameRef.current = 0;
         energyRef.current = 0;
         clearTransforms();
+        leavesSystemRef.current?.clear();
+        beesRef.current?.clear();
       } else if (runningRef.current) {
         ensureRunning();
       }
@@ -253,13 +296,34 @@ export function usePlantMotion(worldRef: React.RefObject<HTMLElement | null>, it
 
   useEffect(
     () =>
-      onGustRequest(() => {
+      onAmbianceCommand((command) => {
         if (!runningRef.current || reducedRef.current) return;
-        startGust(performance.now() / 1000);
+        const now = performance.now() / 1000;
+        if (command === "gust") startGust(now);
+        else if (command === "leaves") leavesSystemRef.current?.burst(now, 3);
+        else beesRef.current?.addOne();
         ensureRunning();
       }),
     [ensureRunning, startGust],
   );
+
+  // The layer is React's, but what is inside it is the loop's.
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    const leaves = new LeafSystem(layer);
+    const bees = new BeeSystem(layer);
+    leaves.setSources(itemsRef.current);
+    bees.setSources(itemsRef.current);
+    leavesSystemRef.current = leaves;
+    beesRef.current = bees;
+    return () => {
+      leaves.clear();
+      bees.clear();
+      leavesSystemRef.current = null;
+      beesRef.current = null;
+    };
+  }, [layerRef]);
 
   useEffect(
     () => () => {

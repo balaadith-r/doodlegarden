@@ -53,6 +53,44 @@ export type AmbianceSettings = {
   settle: number;
   /** How hard a tapped plant wiggles, in degrees. 0 turns it off. */
   wiggle: number;
+
+  /** New leaves a minute, coming off random plants. 0 turns them off (gusts still shake some loose). */
+  leafRate: number;
+  /** Most leaves around at once (gust bursts may go a little over). */
+  leafMax: number;
+  /** Extra leaves each gust shakes off the plants. */
+  leafGustBurst: number;
+  /** Leaf size: 1 matches the reference (their lines as thick as the plant pen). */
+  leafSize: number;
+  /** How fast a leaf sinks, in garden pixels a second. */
+  leafFall: number;
+  /** How fast the breeze carries a leaf sideways, in garden pixels a second. */
+  leafDrift: number;
+  /** How much harder a gust carries a leaf than the breeze does, in the gust's direction (it also blows landed ones on). */
+  leafGustCarry: number;
+  /** How fast a leaf spins while falling, in degrees a second. */
+  leafSpin: number;
+  /** How far a leaf swings side to side as it falls, in garden pixels. */
+  leafFlutter: number;
+  /** Seconds a leaf lies on the ground before it fades away. */
+  leafRest: number;
+
+  /** How many bees are about at once. 0 turns them off. */
+  beeCount: number;
+  /** Bee size: 1 draws the art with lines as thick as the plant pen. */
+  beeSize: number;
+  /** Top flying speed, in garden pixels a second. */
+  beeSpeed: number;
+  /** How jittery the flight is. */
+  beeBuzz: number;
+  /** How wide a bee circles a plant, in garden pixels. */
+  beeCircle: number;
+  /** Seconds a bee stays circling one plant. */
+  beeStay: number;
+  /** How many plants a bee visits before it flies off (it varies ±40%). */
+  beeVisits: number;
+  /** How hard a gust pushes bees off course, in garden pixels a second. */
+  beeGustPush: number;
 };
 
 export const DEFAULTS: AmbianceSettings = {
@@ -73,6 +111,24 @@ export const DEFAULTS: AmbianceSettings = {
   stiffness: 4,
   settle: 0.9,
   wiggle: 4.5,
+  leafRate: 15,
+  leafMax: 6,
+  leafGustBurst: 4,
+  leafSize: 1.45,
+  leafFall: 21,
+  leafDrift: 22,
+  leafGustCarry: 4,
+  leafSpin: 30,
+  leafFlutter: 7,
+  leafRest: 3,
+  beeCount: 3,
+  beeSize: 1.3,
+  beeSpeed: 55,
+  beeBuzz: 1.5,
+  beeCircle: 16,
+  beeStay: 3,
+  beeVisits: 4,
+  beeGustPush: 80,
 };
 
 export type NumberSetting = Exclude<keyof AmbianceSettings, "paused" | "windFrom">;
@@ -94,6 +150,24 @@ export const NUMBER_SETTINGS: { group: string; key: NumberSetting; label: string
   { group: "Spring", key: "stiffness", label: "Stiffness", min: 0.3, max: 4, step: 0.05 },
   { group: "Spring", key: "settle", label: "Settle", min: 0.05, max: 1, step: 0.05 },
   { group: "Spring", key: "wiggle", label: "Tap wiggle (°)", min: 0, max: 25, step: 0.5 },
+  { group: "Leaves", key: "leafRate", label: "Per minute", min: 0, max: 60, step: 1 },
+  { group: "Leaves", key: "leafMax", label: "Most at once", min: 0, max: 30, step: 1 },
+  { group: "Leaves", key: "leafGustBurst", label: "Per gust", min: 0, max: 15, step: 1 },
+  { group: "Leaves", key: "leafSize", label: "Size", min: 0.4, max: 3, step: 0.05 },
+  { group: "Leaves", key: "leafFall", label: "Fall speed", min: 2, max: 80, step: 1 },
+  { group: "Leaves", key: "leafDrift", label: "Drift speed", min: 0, max: 150, step: 1 },
+  { group: "Leaves", key: "leafGustCarry", label: "Gust carry", min: 0, max: 12, step: 0.25 },
+  { group: "Leaves", key: "leafSpin", label: "Spin (°/s)", min: 0, max: 540, step: 5 },
+  { group: "Leaves", key: "leafFlutter", label: "Flutter", min: 0, max: 25, step: 0.5 },
+  { group: "Leaves", key: "leafRest", label: "Rest (s)", min: 0, max: 30, step: 0.5 },
+  { group: "Bees", key: "beeCount", label: "How many", min: 0, max: 12, step: 1 },
+  { group: "Bees", key: "beeSize", label: "Size", min: 0.4, max: 3, step: 0.05 },
+  { group: "Bees", key: "beeSpeed", label: "Speed", min: 10, max: 200, step: 1 },
+  { group: "Bees", key: "beeBuzz", label: "Buzz", min: 0, max: 5, step: 0.1 },
+  { group: "Bees", key: "beeCircle", label: "Circle size", min: 4, max: 60, step: 1 },
+  { group: "Bees", key: "beeStay", label: "Stay (s)", min: 0.5, max: 20, step: 0.5 },
+  { group: "Bees", key: "beeVisits", label: "Plants a trip", min: 1, max: 12, step: 1 },
+  { group: "Bees", key: "beeGustPush", label: "Gust push", min: 0, max: 300, step: 5 },
 ];
 
 const WIND_FROM: WindFrom[] = ["left", "right", "random"];
@@ -120,18 +194,19 @@ export const ambianceSettings = ADMIN_TOOLS
   : { get: () => DEFAULTS, set: () => {}, update: () => {}, useValue: () => DEFAULTS };
 
 /**
- * Admin commands for the motion loop ("Gust now"). Listeners rather than state,
- * since they are one-off events, not settings.
+ * Admin commands for the motion loop ("Gust now", "Leaves now", "Bee now"). Listeners
+ * rather than state, since they are one-off events, not settings.
  */
-const gustListeners = new Set<() => void>();
+export type AmbianceCommand = "gust" | "leaves" | "bee";
+const commandListeners = new Set<(command: AmbianceCommand) => void>();
 
-export function requestGust() {
-  gustListeners.forEach((listener) => listener());
+export function sendAmbianceCommand(command: AmbianceCommand) {
+  commandListeners.forEach((listener) => listener(command));
 }
 
-export function onGustRequest(listener: () => void) {
-  gustListeners.add(listener);
+export function onAmbianceCommand(listener: (command: AmbianceCommand) => void) {
+  commandListeners.add(listener);
   return () => {
-    gustListeners.delete(listener);
+    commandListeners.delete(listener);
   };
 }

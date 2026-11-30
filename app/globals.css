@@ -78,6 +78,13 @@ button { font: inherit; }
 /* While a plant is selected in edit mode, the others fade back. While a plant
    from "Use" waits for a tile, every plant does. */
 .garden-plant.is-dimmed { opacity: 0.3; }
+/* Drifting leaves, bees and their shadows, made and moved by the ambiance
+   loop (app/_garden/leaves.ts, bees.ts). Neither layer sets a z-index, so
+   leaves, bees and plants stack together by depth (depthOrder); shadows stay
+   on the ground, under every plant. */
+.garden-ambiance { inset: 0; pointer-events: none; position: absolute; }
+.garden-leaf, .garden-bee { display: block; left: 0; max-width: none; position: absolute; top: 0; user-select: none; }
+.garden-leaf-shadow { background: var(--ink); border-radius: 50%; left: 0; position: absolute; top: 0; }
 /* The inventory, opened over the garden to choose a plant for a tile. */
 .garden-picker { display: flex; flex-direction: column; inset: 0; position: absolute; z-index: 3; }
 /* Bottom right: Edit and Reset, with the selected tile's options (Stash and
@@ -404,7 +411,7 @@ button { font: inherit; }
 .admin-panel { bottom: auto; left: 6px; max-height: calc(100% - 12px); overflow-y: auto; right: auto; touch-action: pan-y; user-select: none; width: 230px; }
 .admin-panel summary { cursor: pointer; }
 .admin-panel-body { display: flex; flex-direction: column; gap: 6px; margin-top: 5px; }
-.admin-panel-buttons { align-items: center; display: flex; gap: 6px; justify-content: space-between; }
+.admin-panel-buttons { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; }
 .admin-panel-group { border: 1px solid rgb(192 57 43 / 0.4); display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 2px 5px 5px; }
 .admin-panel-group legend { font-weight: 700; padding: 0 3px; }
 .admin-panel-slider { align-items: center; display: grid; gap: 4px; grid-template-columns: 82px 1fr 34px; }
@@ -423,7 +430,7 @@ button { font: inherit; }
    out and grow with the plant when zooming in. As a scale on top of the
    camera's: the largest of the minimum, 1 (grow with the garden) and
    --fit-zoom / --zoom (hold the starting size when zoomed out). */
-.garden-tags { align-items: center; display: flex; flex-direction: column; font-family: var(--font-hand), cursive; font-size: 20px; gap: 0.12em; line-height: 1; pointer-events: none; position: absolute; --tag-min: 13; scale: max(calc(var(--tag-min) / 20 / var(--zoom, 1)), 1, calc(var(--fit-zoom, 1) / var(--zoom, 1))); transform-origin: 50% 0; translate: -50% 0.08em; white-space: nowrap; z-index: 1; }
+.garden-tags { align-items: center; display: flex; flex-direction: column; font-family: var(--font-hand), cursive; font-size: 20px; gap: 0.12em; line-height: 1; pointer-events: none; position: absolute; --tag-min: 13; scale: max(calc(var(--tag-min) / 20 / var(--zoom, 1)), 1, calc(var(--fit-zoom, 1) / var(--zoom, 1))); transform-origin: 50% 0; translate: -50% 0.08em; white-space: nowrap; }
 /* Undo the card swatch's offsets, which suit inline text, not a centred tag. */
 .garden-tag.rarity-mark { margin: 0; padding: 0.1em 0.2em 0; }
 .garden-tag-owner { background: var(--paper); border: 1px solid var(--ink); color: var(--ink); padding: 0.14em 0.25em 0; }
