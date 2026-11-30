@@ -20,6 +20,22 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "ownership", label: "Ownership" },
 ];
 
+type FilterKey = "all" | "original" | "bought";
+
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "original", label: "Originals" },
+  { key: "bought", label: "Bought" },
+];
+
+/** Originals are the player's own drawings; bought ones carry another artist's name. */
+function matchesFilter(plant: InventoryPlant, filter: FilterKey) {
+  return filter === "all" || (filter === "original") === (plant.artist === null);
+}
+
+// A sideways drag at least this long (px), and mostly sideways, turns the page.
+const SWIPE_DISTANCE = 50;
+
 function sortPlants(plants: InventoryPlant[], sort: SortKey) {
   const newestFirst = (a: InventoryPlant, b: InventoryPlant) => b.createdAt - a.createdAt;
   const sorted = [...plants];
@@ -78,19 +94,24 @@ export function InventoryView(props: InventoryViewProps) {
   const filterRef = useRef<HTMLDivElement>(null);
 
   const [sort, setSort] = useState<SortKey>("latest");
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const swipeRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const swipedRef = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [grid, setGrid] = useState<GridFit>({ columns: 2, rows: 3, cardWidth: CARD.width });
 
-  const sorted = useMemo(() => sortPlants(plants, sort), [plants, sort]);
+  const sorted = useMemo(() => sortPlants(plants.filter((plant) => matchesFilter(plant, filter)), sort), [plants, sort, filter]);
 
   const perPage = grid.columns * grid.rows;
   const pageCount = Math.max(1, Math.ceil(sorted.length / perPage));
   const currentPage = Math.min(page, pageCount - 1);
   const visible = sorted.slice(currentPage * perPage, (currentPage + 1) * perPage);
   const selected = selection && visible.some((plant) => plant.id === selection.id) ? selection : null;
-  const isEmpty = hydrated && sorted.length === 0;
+  // No plants at all, versus plants that the filter hides.
+  const isEmpty = hydrated && plants.length === 0;
+  const noMatches = hydrated && !isEmpty && sorted.length === 0;
 
   const onCancel = props.mode === "pick" ? props.onCancel : null;
 
@@ -144,6 +165,40 @@ export function InventoryView(props: InventoryViewProps) {
     setMenuOpen(false);
   }
 
+  function chooseFilter(key: FilterKey) {
+    setFilter(key);
+    setPage(0);
+    setSelection(null);
+    setMenuOpen(false);
+  }
+
+  // Swiping left or right across the cards turns the page. A swipe never also
+  // counts as tapping the card it started on.
+  function handleSwipeStart(event: React.PointerEvent) {
+    // Each new touch starts fresh, so a swipe that ended without a click can
+    // never swallow a later tap.
+    swipedRef.current = false;
+    swipeRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+  }
+
+  function handleSwipeEnd(event: React.PointerEvent) {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (!start || start.pointerId !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < SWIPE_DISTANCE || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    swipedRef.current = true;
+    goToPage(currentPage + (dx < 0 ? 1 : -1));
+  }
+
+  function swallowSwipeClick(event: React.MouseEvent) {
+    if (!swipedRef.current) return;
+    swipedRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function goToPage(next: number) {
     setPage(Math.min(Math.max(next, 0), pageCount - 1));
     setSelection(null);
@@ -168,32 +223,56 @@ export function InventoryView(props: InventoryViewProps) {
   }
 
   const sortLabel = SORTS.find((option) => option.key === sort)?.label;
+  const filterLabel = filter === "all" ? null : FILTERS.find((option) => option.key === filter)?.label;
 
   return (
     <div className={props.mode === "pick" ? "inventory is-picking" : "inventory"}>
       <div className="inventory-toolbar">
         {hydrated && !isEmpty ? (
           <div className="inventory-filter" ref={filterRef}>
-            <button aria-expanded={menuOpen} aria-haspopup="menu" className="inventory-filter-button" onClick={() => setMenuOpen(!menuOpen)} type="button">
+            <button aria-expanded={menuOpen} className="inventory-filter-button" onClick={() => setMenuOpen(!menuOpen)} type="button">
               <span className="inventory-filter-icon">
                 <Image alt="" height={13.6} src="/figma/inventory/filter.svg" width={14.9334} />
               </span>
               Showing: {sortLabel}
+              {filterLabel ? ` · ${filterLabel}` : null}
             </button>
+            {/* Plain buttons in two groups (tab between them), each marking the
+                one in use as pressed. */}
             {menuOpen ? (
-              <div aria-label="Sort plants by" className="inventory-menu" role="menu">
-                {SORTS.map((option) => (
-                  <button
-                    aria-checked={option.key === sort}
-                    className="inventory-menu-item"
-                    key={option.key}
-                    onClick={() => chooseSort(option.key)}
-                    role="menuitemradio"
-                    type="button"
-                  >
-                    {option.label}
-                  </button>
-                ))}
+              <div className="inventory-menu">
+                <div aria-label="Sort by" className="inventory-menu-group" role="group">
+                  <span aria-hidden className="inventory-menu-heading">
+                    Sort
+                  </span>
+                  {SORTS.map((option) => (
+                    <button
+                      aria-pressed={option.key === sort}
+                      className="inventory-menu-item"
+                      key={option.key}
+                      onClick={() => chooseSort(option.key)}
+                      type="button"
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <div aria-label="Show" className="inventory-menu-group" role="group">
+                  <span aria-hidden className="inventory-menu-heading">
+                    Show
+                  </span>
+                  {FILTERS.map((option) => (
+                    <button
+                      aria-pressed={option.key === filter}
+                      className="inventory-menu-item"
+                      key={option.key}
+                      onClick={() => chooseFilter(option.key)}
+                      type="button"
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : null}
           </div>
@@ -211,7 +290,14 @@ export function InventoryView(props: InventoryViewProps) {
         )}
       </div>
 
-      <div className="inventory-area" ref={areaRef}>
+      <div
+        className="inventory-area"
+        onClickCapture={swallowSwipeClick}
+        onPointerCancel={() => (swipeRef.current = null)}
+        onPointerDown={handleSwipeStart}
+        onPointerUp={handleSwipeEnd}
+        ref={areaRef}
+      >
         {hydrated && !isEmpty ? (
           <ul
             className="inventory-grid"
@@ -293,6 +379,11 @@ export function InventoryView(props: InventoryViewProps) {
           <Link href="/plant-new">
             Start planting
           </Link>
+        </div>
+      ) : null}
+      {noMatches ? (
+        <div className="inventory-empty">
+          <p>{filter === "bought" ? "No bought plants yet" : "No originals yet"}</p>
         </div>
       ) : null}
 

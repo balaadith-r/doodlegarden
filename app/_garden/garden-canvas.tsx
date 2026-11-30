@@ -148,6 +148,7 @@ export function GardenCanvas() {
   const pointersRef = useRef(new Map<number, Point>());
   const pinchRef = useRef<Pinch | null>(null);
   const tapRef = useRef<Tap | null>(null);
+  const resetRef = useRef<HTMLButtonElement>(null);
 
   const [editing, setEditing] = useState(false);
   const [hoverTile, setHoverTile] = useState<GardenTile | null>(null);
@@ -182,14 +183,31 @@ export function GardenCanvas() {
 
   // The camera lives in a ref and is written to the DOM at most once per
   // frame. Panning and zooming never re-render React.
-  const setCamera = useCallback((next: Camera) => {
-    cameraRef.current = clampCamera(next, sizeRef.current);
-    if (frameRef.current) return;
-    frameRef.current = requestAnimationFrame(() => {
-      frameRef.current = 0;
-      if (worldRef.current) applyCamera(worldRef.current, cameraRef.current, fittedCamera(sizeRef.current).scale);
-    });
+  // Reset only shows once the view has moved from where it started; it fades
+  // out again at the starting view. Set straight on the button, like the
+  // camera, so panning never re-renders React.
+  const syncResetButton = useCallback(() => {
+    const button = resetRef.current;
+    if (!button) return;
+    const start = fittedCamera(sizeRef.current);
+    const camera = cameraRef.current;
+    const atStart = Math.abs(camera.scale - start.scale) < 0.001 && Math.abs(camera.x - start.x) < 0.5 && Math.abs(camera.y - start.y) < 0.5;
+    button.toggleAttribute("data-at-start", atStart);
+    button.disabled = atStart;
   }, []);
+
+  const setCamera = useCallback(
+    (next: Camera) => {
+      cameraRef.current = clampCamera(next, sizeRef.current);
+      if (frameRef.current) return;
+      frameRef.current = requestAnimationFrame(() => {
+        frameRef.current = 0;
+        if (worldRef.current) applyCamera(worldRef.current, cameraRef.current, fittedCamera(sizeRef.current).scale);
+        syncResetButton();
+      });
+    },
+    [syncResetButton],
+  );
 
   // The first pan or zoom stops the camera refitting on resize and retires
   // the how-to hint for good.
@@ -231,6 +249,7 @@ export function GardenCanvas() {
     sizeRef.current = { width: bounds.width, height: bounds.height };
     cameraRef.current = hasInteractedRef.current ? clampCamera(cameraRef.current, sizeRef.current) : fittedCamera(sizeRef.current);
     applyCamera(world, cameraRef.current, fittedCamera(sizeRef.current).scale);
+    syncResetButton();
     world.dataset.ready = "";
 
     // Watches the canvas itself, so it also catches changes that are not
@@ -246,7 +265,7 @@ export function GardenCanvas() {
       cancelAnimationFrame(frameRef.current);
       frameRef.current = 0;
     };
-  }, [setCamera]);
+  }, [setCamera, syncResetButton]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -495,6 +514,11 @@ export function GardenCanvas() {
         <div className="garden-controls-row">
           {/* A pencil starts editing. While editing it says Done, or Cancel while
               a plant from Use waits for a tile (backing out without planting). */}
+          {/* Reset first, the pencil in the corner. Reset fades out at the
+              starting view (see syncResetButton). */}
+          <button className="garden-control garden-reset" onClick={resetCamera} ref={resetRef} type="button">
+            Reset
+          </button>
           <button
             aria-label={isEditing ? undefined : "Edit garden"}
             aria-pressed={isEditing}
@@ -503,9 +527,6 @@ export function GardenCanvas() {
             type="button"
           >
             {isEditing ? (placingPlant ? "Cancel" : "Done") : <Image alt="" height={22} src="/icons/pencil.svg" width={22} />}
-          </button>
-          <button className="garden-control" onClick={resetCamera} type="button">
-            Reset
           </button>
         </div>
       </div>

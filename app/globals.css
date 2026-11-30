@@ -88,6 +88,9 @@ button { font: inherit; }
 .garden-control[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .garden-control:disabled { cursor: default; opacity: 0.45; }
 .garden-control:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* Reset is only there once the view has moved; it fades out at the start view. */
+.garden-reset { transition: opacity 0.25s ease; }
+.garden-control.garden-reset[data-at-start] { opacity: 0; pointer-events: none; }
 /* The pencil that starts edit mode: a square as tall as the text buttons. */
 .garden-control.garden-control-icon { padding: 0; width: 40px; }
 .garden-control-icon img { display: block; }
@@ -221,9 +224,14 @@ button { font: inherit; }
 .inventory-menu { background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); display: flex; flex-direction: column; left: 0; min-width: 150px; padding: 4px; position: absolute; top: calc(100% + 8px); z-index: 4; }
 .inventory-menu-item { background: none; border: 0; color: var(--ink); cursor: pointer; font-family: inherit; font-size: 24px; line-height: 1; padding: calc(6px + 0.26em) 10px 6px; text-align: left; }
 .inventory-menu-item:hover { background: rgb(62 62 62 / 0.1); }
-.inventory-menu-item[aria-checked="true"] { background: var(--ink); color: var(--paper); }
+.inventory-menu-item[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+/* Two groups in the menu, Sort and Show, each under a small heading. */
+.inventory-menu-group { display: flex; flex-direction: column; }
+.inventory-menu-group + .inventory-menu-group { border-top: 1px solid rgb(62 62 62 / 0.3); margin-top: 4px; padding-top: 4px; }
+.inventory-menu-heading { font-size: 16px; opacity: 0.6; padding: 4px 10px 0; }
 .inventory-menu-item:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
-.inventory-area { flex: 1; min-height: 0; padding: 0 9.3px; }
+/* Sideways drags here turn the page (pan-y leaves them to the page's code). */
+.inventory-area { flex: 1; min-height: 0; padding: 0 9.3px; touch-action: pan-y; }
 /* --u is one Figma pixel at the card's current size; cards and their action
    buttons are sized in it, so they shrink together on narrow phones. Each cell
    is a size container, so 100cqw is one card's width. */
@@ -249,7 +257,8 @@ button { font: inherit; }
 .inventory-action { align-items: center; border: 0; cursor: pointer; display: inline-flex; flex: none; font-family: var(--font-hand), cursive; height: calc(60 * var(--u)); justify-content: center; line-height: 1; padding: 0.26em 0 0; position: relative; }
 .inventory-action:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .inventory-use, .inventory-delete { background: var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); font-size: calc(45 * var(--u)); width: calc(117 * var(--u)); }
-.inventory-delete { font-size: calc(36 * var(--u)); width: calc(92 * var(--u)); }
+/* Delete is red, so it never reads like Use. */
+.inventory-delete { background: #c0392b; font-size: calc(36 * var(--u)); width: calc(92 * var(--u)); }
 .inventory-keep { background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); font-size: calc(32 * var(--u)); width: calc(64 * var(--u)); }
 .inventory-trash { background: none; padding: 0; width: calc(39 * var(--u)); }
 /* The Figma box art includes its drop shadow, so it overhangs the button. */

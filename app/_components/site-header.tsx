@@ -51,7 +51,7 @@ const navigation: readonly NavItem[] = [
 export function SiteHeader({ locked = false }: { locked?: boolean }) {
   return (
     <header className="garden-header">
-      <h1 className="sr-only">myPlants</h1>
+      <h1 className="sr-only">doodlegarden</h1>
       <nav aria-label="Primary navigation" className="garden-navigation">
         {navigation.map(({ label, icons, className, href }) => {
           const content = (

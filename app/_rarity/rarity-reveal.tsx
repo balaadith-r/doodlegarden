@@ -99,6 +99,7 @@ export function RarityReveal({ plant }: { plant: InventoryPlant }) {
 function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: Rarity; spot: LandingSpot }) {
   const router = useRouter();
   const spinRef = useRef<HTMLButtonElement>(null);
+  const proceedRef = useRef<HTMLButtonElement>(null);
   const proceedingRef = useRef(false);
   const timersRef = useRef<number[]>([]);
   const [phase, setPhase] = useState<Phase>("ready");
@@ -114,6 +115,12 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
   useLayoutEffect(() => {
     spinRef.current?.focus();
   }, []);
+
+  // Once it lands, SPIN can't be pressed any more, so keyboard focus moves on
+  // to Proceed instead of being lost.
+  useEffect(() => {
+    if (landed) proceedRef.current?.focus();
+  }, [landed]);
 
   // The celebration's timers stop if the page goes away mid-way.
   useEffect(() => {
@@ -171,9 +178,10 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img alt={plant.name} className="reveal-plant-art" draggable={false} src={plantImageUrl(plant)} style={inkFraming(plant.bounds, PLANT_FRAME)} />
         </span>
-        <h1 className="reveal-title" id="reveal-title">
+        {/* The site's one main heading is in the nav bar; this step's is second. */}
+        <h2 className="reveal-title" id="reveal-title">
           plant rarity finder:
-        </h1>
+        </h2>
 
         {/* The wheel and the SPIN circle over its middle. Both stay after the
             landing, so the pointer still shows where it stopped. */}
@@ -243,7 +251,7 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
           skip
         </button>
 
-        <button className="reveal-button reveal-proceed" disabled={!landed} onClick={proceed} type="button">
+        <button className="reveal-button reveal-proceed" disabled={!landed} onClick={proceed} ref={proceedRef} type="button">
           Proceed
         </button>
     </div>
