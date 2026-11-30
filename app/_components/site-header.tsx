@@ -13,6 +13,7 @@ const navigation: readonly NavItem[] = [
   {
     label: "Nursery",
     className: "nursery-link",
+    href: "/nursery",
     icons: [
       { className: "nursery-cash", src: "/figma/nursery-cash.svg" },
       { className: "nursery-tree", src: "/figma/nursery-tree.svg" },

@@ -25,10 +25,12 @@ export type InventoryPlant = {
   artist: string | null;
   /** The artist's signature as an SVG document, once accounts have one. */
   signature?: string;
+  /** For a copy added from the Nursery: the listing it came from. */
+  listingId?: string;
   createdAt: number;
 };
 
-function isBounds(value: unknown): value is Bounds {
+export function isBounds(value: unknown): value is Bounds {
   if (typeof value !== "object" || value === null) return false;
   const { x, y, width, height } = value as Bounds;
   return [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0;
@@ -40,7 +42,7 @@ function parsePlants(stored: unknown): InventoryPlant[] {
   const plants: InventoryPlant[] = [];
   for (const entry of stored) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { id, name, svg, createdAt, bounds, rarity, artist, signature } = entry;
+    const { id, name, svg, createdAt, bounds, rarity, artist, signature, listingId } = entry;
     if (typeof id !== "string" || typeof name !== "string" || typeof svg !== "string") continue;
     plants.push({
       id,
@@ -50,6 +52,7 @@ function parsePlants(stored: unknown): InventoryPlant[] {
       rarity: isRarity(rarity) ? rarity : "common",
       artist: typeof artist === "string" ? artist : null,
       ...(typeof signature === "string" ? { signature } : {}),
+      ...(typeof listingId === "string" ? { listingId } : {}),
       createdAt: typeof createdAt === "number" ? createdAt : 0,
     });
   }
@@ -59,8 +62,9 @@ function parsePlants(stored: unknown): InventoryPlant[] {
 const inventory = createStoredJson<InventoryPlant[]>("garden:inventory", [], parsePlants);
 
 export const useInventory = inventory.useValue;
+export const readInventory = inventory.get;
 
-function newId() {
+export function newId() {
   // randomUUID only exists on secure origins; a phone testing over the LAN
   // (plain http) does not have it.
   return typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
@@ -68,6 +72,16 @@ function newId() {
 
 export function addPlant(plant: Pick<InventoryPlant, "name" | "svg" | "bounds" | "rarity">): InventoryPlant {
   const created: InventoryPlant = { ...plant, id: newId(), artist: null, createdAt: Date.now() };
+  inventory.update((current) => [...current, created]);
+  return created;
+}
+
+/**
+ * A copy of another artist's plant, added from the Nursery. It keeps their
+ * name on it (it is never "Original"), and remembers the listing it came from.
+ */
+export function addCopiedPlant(plant: Pick<InventoryPlant, "name" | "svg" | "bounds" | "rarity" | "signature"> & { artist: string; listingId: string }): InventoryPlant {
+  const created: InventoryPlant = { ...plant, id: newId(), createdAt: Date.now() };
   inventory.update((current) => [...current, created]);
   return created;
 }
@@ -95,10 +109,11 @@ export function svgDataUrl(svg: string) {
 
 // Stored plants keep their identity until the data changes, so one encoding
 // per plant is enough, however many cards and sprites show it.
-const imageUrls = new WeakMap<InventoryPlant, string>();
+const imageUrls = new WeakMap<{ svg: string }, string>();
 const arts = new WeakMap<InventoryPlant, PlantArt>();
 
-export function plantImageUrl(plant: InventoryPlant) {
+/** Works for any stored drawing: inventory plants and Nursery listings alike. */
+export function plantImageUrl(plant: { svg: string }) {
   let url = imageUrls.get(plant);
   if (!url) {
     url = svgDataUrl(plant.svg);

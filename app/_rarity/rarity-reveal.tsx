@@ -7,6 +7,7 @@ import { ADMIN_TOOLS, revealLock } from "../_admin/admin";
 import { RevealAdminBar } from "../_admin/reveal-admin-bar";
 import { applyAdminRarity, plantImageUrl, type InventoryPlant } from "../_inventory/inventory";
 import { inkFraming } from "../_inventory/plant-card";
+import { burstConfetti, circleRim, type ConfettiPiece } from "../_lib/confetti";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { formatShare, rarityEngine, rarityShares } from "./engine";
 import { pendingReveal } from "./pending-reveal";
@@ -41,36 +42,9 @@ type Phase = "ready" | "spinning" | "landed";
 // The SPIN circle's radius in Figma pixels (it is 160 wide); confetti starts on it.
 const SPIN_RADIUS = 78;
 
-type ConfettiPiece = { id: number; style: CSSProperties };
-
-/**
- * Bits of confetti, each with its own direction, distance, size and spin.
- * Each starts on the SPIN circle's rim and flies outwards from there.
- */
-function burstConfetti(): ConfettiPiece[] {
-  return Array.from({ length: CELEBRATION.confettiPieces }, (_, id) => {
-    const angle = Math.random() * Math.PI * 2;
-    const reach = SPIN_RADIUS + CELEBRATION.confettiReach * (0.35 + Math.random() * 0.65);
-    const strip = Math.random() < 0.6;
-    const vars = {
-      "--sx": `calc(${(Math.cos(angle) * SPIN_RADIUS).toFixed(1)} * var(--u))`,
-      "--sy": `calc(${(Math.sin(angle) * SPIN_RADIUS).toFixed(1)} * var(--u))`,
-      "--dx": `calc(${(Math.cos(angle) * reach).toFixed(1)} * var(--u))`,
-      "--dy": `calc(${(Math.sin(angle) * reach - 30).toFixed(1)} * var(--u))`,
-      "--fall": `calc(${(40 + Math.random() * 60).toFixed(1)} * var(--u))`,
-      "--spin": `${Math.round((Math.random() - 0.5) * 720)}deg`,
-    };
-    return {
-      id,
-      style: {
-        ...vars,
-        animationDelay: `${Math.round(Math.random() * 60)}ms`,
-        borderRadius: strip ? "1px" : "50%",
-        height: `calc(${strip ? 9 : 5} * var(--u))`,
-        width: `calc(${strip ? 3.5 : 5} * var(--u))`,
-      } as CSSProperties,
-    };
-  });
+/** Confetti bursting from the SPIN circle's rim, in Figma pixels. */
+function celebrationConfetti() {
+  return burstConfetti({ pieces: CELEBRATION.confettiPieces, reach: CELEBRATION.confettiReach, unit: "var(--u)", rim: circleRim(SPIN_RADIUS) });
 }
 
 /**
@@ -159,7 +133,7 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
     if (ADMIN_TOOLS) applyAdminRarity(plant.id, result);
     setPhase("landed");
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    setConfetti(burstConfetti());
+    setConfetti(celebrationConfetti());
     timersRef.current.push(window.setTimeout(() => setConfetti(null), CELEBRATION.confettiMs + 100));
   }
 
@@ -212,7 +186,7 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
         {confetti ? (
           <span aria-hidden className="reveal-confetti">
             {confetti.map((piece) => (
-              <span className="reveal-confetti-piece" key={piece.id} style={piece.style} />
+              <span className="confetti-piece" key={piece.id} style={piece.style} />
             ))}
           </span>
         ) : null}

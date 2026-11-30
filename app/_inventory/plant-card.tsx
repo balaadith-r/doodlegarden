@@ -28,11 +28,16 @@ export function inkFraming(bounds: Bounds, frame: Size, fit: Size = frame): CSSP
   };
 }
 
+/** What a card needs: an inventory plant or a Nursery listing. */
+export type CardPlant = Pick<InventoryPlant, "name" | "svg" | "bounds" | "rarity" | "artist" | "signature">;
+
 /**
  * One plant as a card: drawing, name, rarity, who drew it and their
- * signature. Built from spans so it can sit inside a button.
+ * signature. Built from spans so it can sit inside a button. The player's own
+ * plants say `ownLabel` where other artists' say their name: "Original" in
+ * the Inventory, "You" in the Nursery.
  */
-export function PlantCard({ plant }: { plant: InventoryPlant }) {
+export function PlantCard({ ownLabel = "Original", plant }: { ownLabel?: string; plant: CardPlant }) {
   return (
     <span className="plant-card">
       <span className="plant-card-frame">
@@ -45,7 +50,7 @@ export function PlantCard({ plant }: { plant: InventoryPlant }) {
         <span className="plant-card-rarity">
           Rarity: <span className={`rarity-mark rarity-${plant.rarity}`}>{RARITY_LABELS[plant.rarity]}</span>
         </span>
-        <span className="plant-card-artist">{plant.artist ?? "Original"}</span>
+        <span className="plant-card-artist">{plant.artist ?? ownLabel}</span>
         {/* Reserved for the artist's signature from their account settings. */}
         <span className="plant-card-signature">
           {plant.signature ? (
