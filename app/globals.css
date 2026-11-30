@@ -399,6 +399,20 @@ button { font: inherit; }
 .admin-bar select, .admin-bar-button { border: 1px solid currentColor; border-radius: 3px; color: inherit; font: inherit; padding: 2px 4px; }
 .admin-bar select { background: var(--paper); }
 .admin-bar-button { background: #c0392b; color: var(--paper); cursor: pointer; }
+/* The ambiance panel on the home page: top left of the garden, folded away
+   until opened, scrolling if it is taller than the garden. */
+.admin-panel { bottom: auto; left: 6px; max-height: calc(100% - 12px); overflow-y: auto; right: auto; touch-action: pan-y; user-select: none; width: 230px; }
+.admin-panel summary { cursor: pointer; }
+.admin-panel-body { display: flex; flex-direction: column; gap: 6px; margin-top: 5px; }
+.admin-panel-buttons { align-items: center; display: flex; gap: 6px; justify-content: space-between; }
+.admin-panel-group { border: 1px solid rgb(192 57 43 / 0.4); display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 2px 5px 5px; }
+.admin-panel-group legend { font-weight: 700; padding: 0 3px; }
+.admin-panel-slider { align-items: center; display: grid; gap: 4px; grid-template-columns: 82px 1fr 34px; }
+.admin-panel-slider input[type="range"] { accent-color: #c0392b; min-width: 0; width: 100%; }
+.admin-panel-slider output { font-variant-numeric: tabular-nums; text-align: right; }
+.admin-panel-slider.is-changed span { font-weight: 700; }
+.admin-panel select { width: auto; }
+.admin-bar-button-plain { background: var(--paper); color: #c0392b; }
 
 /* The selected plant's tags, under its drawing box: name on its rarity colour,
    then the owner in a box. They are sized to the garden, not the screen: 20px

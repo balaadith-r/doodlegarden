@@ -24,7 +24,10 @@ import { sameTile, tileCenter, tileDepth, tileKey, worldToTile, type GardenTile,
 import { FenceLayer } from "./fence-layer";
 import { GridLayer } from "./grid-layer";
 import { pendingPlant, plantOnTile, stashTile, usePlacements } from "./layout";
+import { usePlantMotion } from "./plant-motion";
 import { hintDismissedFlag } from "./stored-flag";
+import { ADMIN_TOOLS } from "../_admin/admin";
+import { AmbianceAdminPanel } from "../_admin/ambiance-admin-panel";
 
 // How far a pointer may move, in screen px, and still count as a tap.
 const TAP_SLOP = 8;
@@ -88,7 +91,7 @@ function drawOrder(a: GardenItem, b: GardenItem) {
 
 function PlantSprite({ item, dimmed }: { item: GardenItem; dimmed: boolean }) {
   const origin = spriteOrigin(item);
-  const { height, width } = item.art;
+  const { anchor, height, width } = item.art;
   return (
     // Plants are plain images positioned in world pixels; the camera transform
     // scales them, so they never re-render while panning or zooming.
@@ -96,10 +99,13 @@ function PlantSprite({ item, dimmed }: { item: GardenItem; dimmed: boolean }) {
     <img
       alt={item.art.alt}
       className={dimmed ? "garden-plant is-dimmed" : "garden-plant"}
+      // The ambiance (usePlantMotion) finds the plant by this and sways it
+      // around the spot it stands on.
+      data-plant-id={item.id}
       draggable={false}
       height={height}
       src={item.art.src}
-      style={{ height, left: origin.x, top: origin.y, width }}
+      style={{ height, left: origin.x, top: origin.y, transformOrigin: `${anchor.x * 100}% ${anchor.y * 100}%`, width }}
       width={width}
     />
   );
@@ -180,6 +186,10 @@ export function GardenCanvas() {
   const activeTile = placingPlant ? null : selectedTile;
   const selectedItem = activeTile ? (items.find((item) => sameTile(item.tile, activeTile)) ?? null) : null;
   const selectedPlant = selectedItem ? (plants.find((plant) => plant.id === selectedItem.plantId) ?? null) : null;
+
+  // Swaying, breathing and wind. Plants ease still in edit mode. Selecting a
+  // plant outside it does not stop anything: the faded plants keep moving.
+  const motion = usePlantMotion(worldRef, items, !isEditing);
 
   // The camera lives in a ref and is written to the DOM at most once per
   // frame. Panning and zooming never re-render React.
@@ -341,7 +351,9 @@ export function GardenCanvas() {
     if (!isEditing) {
       const camera = cameraRef.current;
       const hit = plantAt(items, screenToWorld(point, camera), PLANT_TAP_SLOP / camera.scale);
-      setSelectedTile(hit && !sameTile(hit.tile, activeTile) ? hit.tile : null);
+      const selecting = hit && !sameTile(hit.tile, activeTile);
+      setSelectedTile(selecting ? hit.tile : null);
+      if (selecting) motion.wiggle(hit.id);
       return;
     }
     const tile = tileAt(point);
@@ -542,6 +554,7 @@ export function GardenCanvas() {
           <span className="hint-mouse">Drag to move · Scroll to zoom</span>
         </p>
       )}
+      {ADMIN_TOOLS && !pickerTile ? <AmbianceAdminPanel /> : null}
       {pickerTile ? (
         <div className="garden-picker" data-no-camera onPointerDown={stopPropagation} onPointerMove={stopPropagation} onPointerUp={stopPropagation}>
           <InventoryView mode="pick" onCancel={() => setPickerTile(null)} onPick={pickPlant} />
