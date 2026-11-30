@@ -137,6 +137,47 @@ export function drawingToSvg(strokes: Stroke[]) {
   );
 }
 
+/**
+ * Spots a butterfly can land on, in box units: the tips of a drawing's
+ * branches that point up (a pen stroke's highest points, end points
+ * included), highest first, at most `limit`, all in the top half of the ink.
+ * Read from the saved SVG, so it works for every plant, old or new. Erased
+ * strokes are skipped; a tip a later eraser cut away can still be picked,
+ * which is rare enough not to matter.
+ */
+export function perchPoints(svg: string, limit = 5): { x: number; y: number }[] {
+  const pen = svg.replace(/<mask[\s\S]*?<\/mask>/g, "");
+  const strokes: { x: number; y: number }[][] = [];
+  for (const match of pen.matchAll(/<path d="([^"]+)"/g)) {
+    const numbers = match[1].match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
+    const points: { x: number; y: number }[] = [];
+    for (let index = 0; index + 1 < numbers.length; index += 2) points.push({ x: numbers[index], y: numbers[index + 1] });
+    if (points.length) strokes.push(points);
+  }
+  const all = strokes.flat();
+  if (!all.length) return [];
+  const top = Math.min(...all.map((point) => point.y));
+  const bottom = Math.max(...all.map((point) => point.y));
+  const halfway = top + (bottom - top) / 2;
+
+  const tips: { x: number; y: number }[] = [];
+  for (const points of strokes) {
+    points.forEach((point, index) => {
+      const before = points[index - 1];
+      const after = points[index + 1];
+      if (point.y <= halfway && (!before || point.y <= before.y) && (!after || point.y <= after.y)) tips.push(point);
+    });
+  }
+  tips.sort((a, b) => a.y - b.y);
+  // Tips closer than a few units are the same tip.
+  const distinct: { x: number; y: number }[] = [];
+  for (const tip of tips) {
+    if (distinct.every((kept) => Math.hypot(kept.x - tip.x, kept.y - tip.y) > 12)) distinct.push(tip);
+    if (distinct.length >= limit) break;
+  }
+  return distinct;
+}
+
 export function hasInk(strokes: Stroke[]) {
   return strokes.some((stroke) => stroke.tool === "pen");
 }

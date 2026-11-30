@@ -58,6 +58,9 @@ export function AmbianceAdminPanel() {
           <button className="admin-bar-button" onClick={() => sendAmbianceCommand("bee")} type="button">
             Bee now
           </button>
+          <button className="admin-bar-button" onClick={() => sendAmbianceCommand("butterfly")} type="button">
+            Butterfly now
+          </button>
         </div>
         {groups.map((group) => (
           <fieldset className="admin-panel-group" key={group}>

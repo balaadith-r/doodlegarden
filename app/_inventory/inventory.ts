@@ -1,5 +1,5 @@
 import { ADMIN_TOOLS } from "../_admin/admin";
-import { ANCHOR, BOX, DRAWING_TO_WORLD, FULL_BOX, type Bounds } from "../_drawing/drawing";
+import { ANCHOR, BOX, DRAWING_TO_WORLD, FULL_BOX, perchPoints, type Bounds } from "../_drawing/drawing";
 import type { PlantArt } from "../_garden/garden-data";
 import { removeFromGarden } from "../_garden/layout";
 import { createStoredJson } from "../_lib/stores";
@@ -123,6 +123,7 @@ export function inventoryArt(plant: InventoryPlant): PlantArt {
         width: plant.bounds.width / BOX.width,
         height: plant.bounds.height / BOX.height,
       },
+      perches: perchPoints(plant.svg).map(({ x, y }) => ({ x: x / BOX.width, y: y / BOX.height })),
     };
     arts.set(plant, art);
   }

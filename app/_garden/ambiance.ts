@@ -5,12 +5,14 @@ import { ambianceSettings, onAmbianceCommand, type AmbianceSettings } from "./am
 import type { GardenItem } from "./garden-data";
 import { GRID_BOUNDS, tileCenter } from "./geometry";
 import { BeeSystem } from "./bees";
+import { ButterflySystem } from "./butterflies";
 import { LeafSystem, type WindSample } from "./leaves";
 
 /**
  * The garden's ambiance (TODO 11): plants sway, breathe, lean in wind gusts
  * that roll across the garden, and wiggle when tapped; leaves drift off them
- * on the same wind (leaves.ts) and bees visit them (bees.ts).
+ * on the same wind (leaves.ts), bees visit them (bees.ts) and butterflies
+ * land on them (butterflies.ts).
  *
  * One requestAnimationFrame loop writes each plant's transform straight onto
  * its <img>, like the camera does, so React never re-renders per frame. Each
@@ -18,7 +20,7 @@ import { LeafSystem, type WindSample } from "./leaves";
  * and the spring follows with a little lag and overshoot, which is what makes
  * it look like it is being pushed rather than played back.
  *
- * It winds down (plants ease upright, leaves and bees fade, then the loop stops) while `active` is
+ * It winds down (plants ease upright, leaves and insects fade, then the loop stops) while `active` is
  * false (edit mode) or the admin panel's Pause is on, and never runs for
  * people who ask for reduced motion. A hidden tab gets no frames at all.
  */
@@ -104,6 +106,7 @@ export function useAmbiance(
   const itemsRef = useRef(items);
   const leavesSystemRef = useRef<LeafSystem | null>(null);
   const beesRef = useRef<BeeSystem | null>(null);
+  const butterfliesRef = useRef<ButterflySystem | null>(null);
   const dimmedRef = useRef(dimmed);
   /** Eases to DIMMED while dimmed, over about as long as the plants' fade. */
   const shadeRef = useRef(dimmed ? DIMMED : 1);
@@ -205,7 +208,7 @@ export function useAmbiance(
       }
 
       shadeRef.current += ((dimmedRef.current ? DIMMED : 1) - shadeRef.current) * Math.min(1, frame * 12);
-      for (const critters of [leavesSystemRef.current, beesRef.current]) {
+      for (const critters of [leavesSystemRef.current, beesRef.current, butterfliesRef.current]) {
         if (!critters) continue;
         critters.update(now, frame, s, energy, shadeRef.current, running, windAt);
         if (critters.count > 0) moving = true;
@@ -264,6 +267,7 @@ export function useAmbiance(
     plantsRef.current = next;
     leavesSystemRef.current?.setSources(items);
     beesRef.current?.setSources(items);
+    butterfliesRef.current?.setSources(items);
   }, [items, worldRef]);
 
   useEffect(() => {
@@ -285,6 +289,7 @@ export function useAmbiance(
         clearTransforms();
         leavesSystemRef.current?.clear();
         beesRef.current?.clear();
+        butterfliesRef.current?.clear();
       } else if (runningRef.current) {
         ensureRunning();
       }
@@ -301,7 +306,8 @@ export function useAmbiance(
         const now = performance.now() / 1000;
         if (command === "gust") startGust(now);
         else if (command === "leaves") leavesSystemRef.current?.burst(now, 3);
-        else beesRef.current?.addOne();
+        else if (command === "bee") beesRef.current?.addOne();
+        else butterfliesRef.current?.addOne();
         ensureRunning();
       }),
     [ensureRunning, startGust],
@@ -313,15 +319,17 @@ export function useAmbiance(
     if (!layer) return;
     const leaves = new LeafSystem(layer);
     const bees = new BeeSystem(layer);
-    leaves.setSources(itemsRef.current);
-    bees.setSources(itemsRef.current);
+    // Sitting butterflies ride their branch as the plant sways.
+    const butterflies = new ButterflySystem(layer, (id) => plantsRef.current.get(id)?.angle ?? 0);
+    for (const system of [leaves, bees, butterflies]) system.setSources(itemsRef.current);
     leavesSystemRef.current = leaves;
     beesRef.current = bees;
+    butterfliesRef.current = butterflies;
     return () => {
-      leaves.clear();
-      bees.clear();
+      for (const system of [leaves, bees, butterflies]) system.clear();
       leavesSystemRef.current = null;
       beesRef.current = null;
+      butterfliesRef.current = null;
     };
   }, [layerRef]);
 

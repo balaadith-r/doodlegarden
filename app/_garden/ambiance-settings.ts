@@ -91,6 +91,25 @@ export type AmbianceSettings = {
   beeVisits: number;
   /** How hard a gust pushes bees off course, in garden pixels a second. */
   beeGustPush: number;
+
+  /** How many butterflies are about at once. 0 turns them off. */
+  butterflyCount: number;
+  /** Butterfly size: 1 draws the art with lines as thick as the plant pen. */
+  butterflySize: number;
+  /** Flying speed, in garden pixels a second. */
+  butterflySpeed: number;
+  /** Wing beats a second while flying. */
+  butterflyFlap: number;
+  /** How far a butterfly bobs up and down as it flies, in garden pixels. */
+  butterflyBob: number;
+  /** Seconds a butterfly sits on a plant before flying on (it varies ±40%). */
+  butterflyRest: number;
+  /** Seconds between slow wing openings while it sits. */
+  butterflyBask: number;
+  /** How many plants a butterfly lands on before it flies off (it varies ±40%). */
+  butterflyVisits: number;
+  /** How hard a gust pushes butterflies, in garden pixels a second. A strong gust also blows sitting ones off. */
+  butterflyGustPush: number;
 };
 
 export const DEFAULTS: AmbianceSettings = {
@@ -111,7 +130,7 @@ export const DEFAULTS: AmbianceSettings = {
   stiffness: 4,
   settle: 0.9,
   wiggle: 4.5,
-  leafRate: 15,
+  leafRate: 8,
   leafMax: 6,
   leafGustBurst: 4,
   leafSize: 1.45,
@@ -129,6 +148,15 @@ export const DEFAULTS: AmbianceSettings = {
   beeStay: 3,
   beeVisits: 4,
   beeGustPush: 80,
+  butterflyCount: 1,
+  butterflySize: 1.3,
+  butterflySpeed: 45,
+  butterflyFlap: 5,
+  butterflyBob: 4,
+  butterflyRest: 6,
+  butterflyBask: 3,
+  butterflyVisits: 3,
+  butterflyGustPush: 45,
 };
 
 export type NumberSetting = Exclude<keyof AmbianceSettings, "paused" | "windFrom">;
@@ -168,6 +196,15 @@ export const NUMBER_SETTINGS: { group: string; key: NumberSetting; label: string
   { group: "Bees", key: "beeStay", label: "Stay (s)", min: 0.5, max: 20, step: 0.5 },
   { group: "Bees", key: "beeVisits", label: "Plants a trip", min: 1, max: 12, step: 1 },
   { group: "Bees", key: "beeGustPush", label: "Gust push", min: 0, max: 300, step: 5 },
+  { group: "Butterflies", key: "butterflyCount", label: "How many", min: 0, max: 8, step: 1 },
+  { group: "Butterflies", key: "butterflySize", label: "Size", min: 0.4, max: 3, step: 0.05 },
+  { group: "Butterflies", key: "butterflySpeed", label: "Speed", min: 5, max: 150, step: 1 },
+  { group: "Butterflies", key: "butterflyFlap", label: "Flaps (/s)", min: 1, max: 15, step: 0.5 },
+  { group: "Butterflies", key: "butterflyBob", label: "Bob", min: 0, max: 15, step: 0.5 },
+  { group: "Butterflies", key: "butterflyRest", label: "Sit (s)", min: 1, max: 30, step: 0.5 },
+  { group: "Butterflies", key: "butterflyBask", label: "Wings open every (s)", min: 0.5, max: 15, step: 0.5 },
+  { group: "Butterflies", key: "butterflyVisits", label: "Plants a trip", min: 1, max: 10, step: 1 },
+  { group: "Butterflies", key: "butterflyGustPush", label: "Gust push", min: 0, max: 300, step: 5 },
 ];
 
 const WIND_FROM: WindFrom[] = ["left", "right", "random"];
@@ -194,10 +231,10 @@ export const ambianceSettings = ADMIN_TOOLS
   : { get: () => DEFAULTS, set: () => {}, update: () => {}, useValue: () => DEFAULTS };
 
 /**
- * Admin commands for the motion loop ("Gust now", "Leaves now", "Bee now"). Listeners
+ * Admin commands for the motion loop ("Gust now", "Leaves now", "Bee now", "Butterfly now"). Listeners
  * rather than state, since they are one-off events, not settings.
  */
-export type AmbianceCommand = "gust" | "leaves" | "bee";
+export type AmbianceCommand = "gust" | "leaves" | "bee" | "butterfly";
 const commandListeners = new Set<(command: AmbianceCommand) => void>();
 
 export function sendAmbianceCommand(command: AmbianceCommand) {

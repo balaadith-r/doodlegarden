@@ -13,6 +13,8 @@ export type PlantArt = {
   anchor: { x: number; y: number };
   /** Where the drawn ink is, as fractions of the art's width and height. Taps outside edit mode land on it. */
   ink: { x: number; y: number; width: number; height: number };
+  /** Branch tips butterflies can land on, highest first, as fractions of the art's width and height. */
+  perches: { x: number; y: number }[];
 };
 
 /** One planted tile. The same plant can stand on several tiles. */
