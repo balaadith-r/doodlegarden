@@ -218,12 +218,9 @@ button { font: inherit; }
 /* The toolbar's spacing is the Figma Nursery's, so the 34.4 x 32 home box
    fits: the cards start 12px lower than the first Inventory design, and the
    pager sits 12px lower to make up for it. */
-.inventory-toolbar { align-items: center; display: flex; flex: none; gap: 12px; justify-content: space-between; margin-bottom: 8px; min-height: 32px; padding: 8.5px 9.7px 0 14.57px; }
-/* A flex box, so the button sits on no text line and centres in the toolbar.
-   The Inventory's button is nudged down by the 3.1px its icon is raised to
-   line up with "Showing:", so the icon box is centred on the home box. */
+.inventory-toolbar { align-items: center; display: flex; flex: none; gap: 7.5px; justify-content: flex-start; margin-bottom: 8px; min-height: 32px; padding: 8.5px 9.7px 0 14.57px; }
+/* A flex box, so the button sits on no text line and centres in the toolbar. */
 .inventory-filter { display: flex; position: relative; }
-.inventory-filter-button { position: relative; top: 3.1px; }
 /* Back, from the Figma toolbar: a small boxed "back" on the right. A link home
    on the Inventory page, a button that closes the picker over the garden; flex
    centring makes the two look the same. The ::after widens what a finger can
@@ -323,24 +320,23 @@ button { font: inherit; }
 /* Nursery page: the Inventory's toolbar, grid and pager, with its own tools
    in the toolbar (filter, search, Donate, home). Sizes from the Figma Nursery
    frame (402px wide). */
-.nursery-toolbar { gap: 7.5px; justify-content: flex-start; }
-.nursery-filter-button { margin-right: 3.5px; position: relative; top: 0; }
-.nursery-filter-button .inventory-filter-icon { margin-top: 0; }
+.icon-filter-button { margin-right: 3.5px; position: relative; }
+.icon-filter-button .inventory-filter-icon { margin-top: 0; }
 .inventory-filter-button:disabled { cursor: default; opacity: 0.4; }
 /* With no words by the filter button, a dot on it says the sort or filter isn't the default. */
-.nursery-filter-dot { background: var(--ink); border: 1.5px solid var(--paper); border-radius: 50%; height: 9px; position: absolute; right: -4px; top: -4px; width: 9px; }
-/* On wide screens the search stops growing, and Donate and back keep to the right edge. */
-.nursery-search { align-items: center; border: 1px solid var(--ink); display: flex; flex: 1; gap: 5px; height: 32px; max-width: 360px; min-width: 0; padding: 0 8px 0 7.5px; }
-.nursery-search:focus-within { box-shadow: inset 0 0 0 1px var(--ink); }
-.nursery-search.is-disabled { opacity: 0.4; }
-.nursery-search-icon { display: block; flex: none; }
-.nursery-search input { -webkit-appearance: none; appearance: none; background: none; border: 0; border-radius: 0; color: var(--ink); flex: 1; font-family: inherit; font-size: 24px; height: 100%; line-height: 1; min-width: 0; outline: none; padding: 0.26em 0 0; }
-.nursery-search input::placeholder { color: var(--ink); opacity: 1; }
-.nursery-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.filter-dot { background: var(--ink); border: 1.5px solid var(--paper); border-radius: 50%; height: 9px; position: absolute; right: -4px; top: -4px; width: 9px; }
+/* On wide screens the search stops growing, and the buttons after it keep to the right edge. */
+.search-box { align-items: center; border: 1px solid var(--ink); display: flex; flex: 1; gap: 5px; height: 32px; max-width: 360px; min-width: 0; padding: 0 8px 0 7.5px; }
+.search-box:focus-within { box-shadow: inset 0 0 0 1px var(--ink); }
+.search-box.is-disabled { opacity: 0.4; }
+.search-box-icon { display: block; flex: none; }
+.search-box input { -webkit-appearance: none; appearance: none; background: none; border: 0; border-radius: 0; color: var(--ink); flex: 1; font-family: inherit; font-size: 24px; height: 100%; line-height: 1; min-width: 0; outline: none; padding: 0.26em 0 0; }
+.search-box input::placeholder { color: var(--ink); opacity: 1; }
+.search-box input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .nursery-donate { background: var(--ink); border: 0; margin-left: auto; box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); cursor: pointer; flex: none; font-family: inherit; font-size: 28px; height: 32px; line-height: 1; padding: 0.26em 0 2px; width: 96.5px; }
 .nursery-donate:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); box-shadow: none; cursor: default; }
 .nursery-donate:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.nursery-no-matches { padding-left: 24px; padding-right: 24px; text-align: center; }
+.no-matches { padding-left: 24px; padding-right: 24px; text-align: center; }
 /* The pop-up after adding or donating: over the page, which stays visible but
    can't be tapped, popping in like the reveal's You got, with the reveal's
    confetti bursting from its edges. */

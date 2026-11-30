@@ -9,7 +9,7 @@ import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
 import { donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
 import { noticeConfetti } from "../_nursery/nursery-notice";
-import { FilterIcon, FilterMenu, gridStyle, HomeButton, Pager, useCardGrid, useSwipePages } from "./card-grid";
+import { FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, useCardGrid, useSwipePages } from "./card-grid";
 import { deletePlant, useInventory, type InventoryPlant } from "./inventory";
 import { PlantCard } from "./plant-card";
 import { rarityRank } from "../_rarity/rarity";
@@ -37,6 +37,12 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 /** Originals are the player's own drawings; bought ones carry another artist's name. */
 function matchesFilter(plant: InventoryPlant, filter: FilterKey) {
   return filter === "all" || (filter === "original") === (plant.artist === null);
+}
+
+/** A search matches the plant's name or, for bought plants, the artist's. */
+function matchesSearch(plant: InventoryPlant, search: string) {
+  if (!search) return true;
+  return plant.name.toLowerCase().includes(search) || (plant.artist ?? "").toLowerCase().includes(search);
 }
 
 function sortPlants(plants: InventoryPlant[], sort: SortKey) {
@@ -83,10 +89,16 @@ export function InventoryView(props: InventoryViewProps) {
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [busy, setBusy] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [search, setSearch] = useState("");
 
   const shownFilter = donating ? "all" : filter;
   const shownSort = donating && sort === "ownership" ? "latest" : sort;
-  const sorted = useMemo(() => sortPlants(plants.filter((plant) => matchesFilter(plant, shownFilter)), shownSort), [plants, shownSort, shownFilter]);
+  const searchKey = search.trim().toLowerCase();
+  const sorted = useMemo(
+    () => sortPlants(plants.filter((plant) => matchesFilter(plant, shownFilter) && matchesSearch(plant, searchKey)), shownSort),
+    [plants, shownSort, shownFilter, searchKey],
+  );
 
   const perPage = grid.columns * grid.rows;
   const pageCount = Math.max(1, Math.ceil(sorted.length / perPage));
@@ -99,13 +111,22 @@ export function InventoryView(props: InventoryViewProps) {
 
   const onCancel = props.mode === "pick" ? props.onCancel : null;
 
-  // Coming back starts on the first page with nothing selected and the menu
-  // shut. Only the sort the player chose is kept.
+  // Coming back starts on the first page with nothing selected or searched
+  // and the menu shut. The sort and filter are kept.
   useResetOnLeave(() => {
     setSelection(null);
     setMenuOpen(false);
     setPage(0);
+    setSearchText("");
+    setSearch("");
   });
+
+  // The search runs once typing pauses.
+  useEffect(() => {
+    if (searchText === search) return;
+    const timer = window.setTimeout(() => runSearch(searchText), SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchText, search]);
 
   // Escape backs out one step: the menu, then the selection, then the picker.
   useEffect(() => {
@@ -120,6 +141,12 @@ export function InventoryView(props: InventoryViewProps) {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [menuOpen, selected, onCancel, busy]);
+
+  function runSearch(text: string) {
+    setSearch(text);
+    setPage(0);
+    setSelection(null);
+  }
 
   function chooseSort(key: SortKey) {
     setSort(key);
@@ -184,7 +211,7 @@ export function InventoryView(props: InventoryViewProps) {
 
   const onMenuOpenChange = useCallback((open: boolean) => setMenuOpen(open), []);
   const sortLabel = SORTS.find((option) => option.key === shownSort)?.label;
-  const filterLabel = shownFilter === "all" ? null : FILTERS.find((option) => option.key === shownFilter)?.label;
+  const filterLabel = FILTERS.find((option) => option.key === shownFilter)?.label;
   const menuGroups = [
     { label: "Sort", options: donating ? DONATE_SORTS : SORTS, value: shownSort, onChoose: (key: string) => chooseSort(key as SortKey) },
     ...(donating ? [] : [{ label: "Show", options: FILTERS, value: filter, onChoose: (key: string) => chooseFilter(key as FilterKey) }]),
@@ -193,21 +220,23 @@ export function InventoryView(props: InventoryViewProps) {
   return (
     <div className={props.mode === "pick" ? "inventory is-picking" : "inventory"}>
       <div className="inventory-toolbar">
-        {hydrated && !isEmpty ? (
-          <FilterMenu
-            button={
-              <>
-                <FilterIcon />
-                Showing: {sortLabel}
-                {filterLabel ? ` · ${filterLabel}` : null}
-              </>
-            }
-            buttonClassName="inventory-filter-button"
-            groups={menuGroups}
-            onOpenChange={onMenuOpenChange}
-            open={menuOpen}
-          />
-        ) : null}
+        {/* The Nursery's toolbar, less Donate: greyed out while there's nothing to sort or search. */}
+        <FilterMenu
+          button={<FilterFace changed={shownSort !== "latest" || shownFilter !== "all"} />}
+          buttonClassName="inventory-filter-button icon-filter-button"
+          disabled={!hydrated || isEmpty}
+          groups={menuGroups}
+          label={donating ? `Sort: ${sortLabel}` : `Sort and filter: ${sortLabel}, ${filterLabel}`}
+          onOpenChange={onMenuOpenChange}
+          open={menuOpen}
+        />
+        <SearchBox
+          disabled={!hydrated || isEmpty}
+          label={donating ? "Search your plants" : "Search plants and artists"}
+          onChange={setSearchText}
+          onSubmit={() => runSearch(searchText)}
+          value={searchText}
+        />
         {/* The way out: home to the garden on the Inventory page; over the
             garden, an arrow back that just closes the picker; choosing a
             plant to donate, Cancel back to the Nursery. */}
@@ -308,8 +337,8 @@ export function InventoryView(props: InventoryViewProps) {
         </div>
       ) : null}
       {noMatches ? (
-        <div className="inventory-empty">
-          <p>{filter === "bought" ? "No bought plants yet" : "No originals yet"}</p>
+        <div className="inventory-empty no-matches">
+          <p>{searchKey ? `No plants called “${search.trim()}”` : filter === "bought" ? "No bought plants yet" : "No originals yet"}</p>
         </div>
       ) : null}
 

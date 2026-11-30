@@ -140,6 +140,52 @@ export function HomeButton() {
   );
 }
 
+// A search waits this long after the last key before it runs, so typing a
+// word searches once rather than once a letter.
+export const SEARCH_DELAY_MS = 300;
+
+/**
+ * The search box from the Figma Nursery toolbar. The page holds the text and
+ * runs the search (after SEARCH_DELAY_MS, or straight away on Enter, which
+ * also puts the phone keyboard away).
+ */
+export function SearchBox({ disabled, label, onChange, onSubmit, value }: { disabled: boolean; label: string; onChange: (text: string) => void; onSubmit: () => void; value: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <label className={disabled ? "search-box is-disabled" : "search-box"}>
+      <Image alt="" className="search-box-icon" height={17} src="/figma/nursery/search.svg" width={17} />
+      <input
+        aria-label={label}
+        autoComplete="off"
+        disabled={disabled}
+        enterKeyHint="search"
+        maxLength={30}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          onSubmit();
+          inputRef.current?.blur();
+        }}
+        placeholder="Search..."
+        ref={inputRef}
+        spellCheck={false}
+        type="search"
+        value={value}
+      />
+    </label>
+  );
+}
+
+/** The filter button's face: the boxed funnel, with a dot when the sort or filter isn't the default. */
+export function FilterFace({ changed }: { changed: boolean }) {
+  return (
+    <>
+      <FilterIcon />
+      {changed ? <span aria-hidden className="filter-dot" /> : null}
+    </>
+  );
+}
+
 /** The boxed funnel icon from the Figma toolbar. */
 export function FilterIcon() {
   return (

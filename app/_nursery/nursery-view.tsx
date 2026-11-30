@@ -1,11 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { NurseryAdminBar } from "../_admin/nursery-admin-bar";
-import { FilterIcon, FilterMenu, gridStyle, HomeButton, Pager, useCardGrid, useSwipePages } from "../_inventory/card-grid";
+import { FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, useCardGrid, useSwipePages } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
 import { PlantCard } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
@@ -25,10 +24,6 @@ const SHOWS: { key: NurseryShow; label: string }[] = [
   { key: "unowned", label: "Unowned" },
 ];
 
-// The search waits this long after the last key before it runs, so typing a
-// word asks once rather than once a letter.
-const SEARCH_DELAY_MS = 300;
-const SEARCH_MAX_LENGTH = 30;
 
 /** A picked card's step: Add Plant, then Confirm on the same button. */
 type Selection = { id: string; confirming: boolean };
@@ -45,7 +40,6 @@ export function NurseryView() {
   const donated = useDonatedPlantIds();
   const notice = nurseryNotice.useValue();
   const areaRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const grid = useCardGrid(areaRef);
 
   const [sort, setSort] = useState<NurserySort>("latest");
@@ -176,41 +170,21 @@ export function NurseryView() {
     <div className="inventory nursery">
       <div className="inventory-toolbar nursery-toolbar">
         <FilterMenu
-          button={
-            <>
-              <FilterIcon />
-              {isFiltered ? <span aria-hidden className="nursery-filter-dot" /> : null}
-            </>
-          }
-          buttonClassName="inventory-filter-button nursery-filter-button"
+          button={<FilterFace changed={isFiltered} />}
+          buttonClassName="inventory-filter-button icon-filter-button"
           disabled={!hydrated || isEmpty}
           groups={menuGroups}
           label={`Sort and filter: ${sortLabel}, ${showLabel}`}
           onOpenChange={onMenuOpenChange}
           open={menuOpen}
         />
-        <label className={!hydrated || isEmpty ? "nursery-search is-disabled" : "nursery-search"}>
-          <Image alt="" className="nursery-search-icon" height={17} src="/figma/nursery/search.svg" width={17} />
-          <input
-            aria-label="Search plants and artists"
-            autoComplete="off"
-            disabled={!hydrated || isEmpty}
-            enterKeyHint="search"
-            maxLength={SEARCH_MAX_LENGTH}
-            onChange={(event) => setSearchText(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter searches straight away and puts the phone keyboard away.
-              if (event.key !== "Enter") return;
-              runSearch(searchText);
-              searchRef.current?.blur();
-            }}
-            placeholder="Search..."
-            ref={searchRef}
-            spellCheck={false}
-            type="search"
-            value={searchText}
-          />
-        </label>
+        <SearchBox
+          disabled={!hydrated || isEmpty}
+          label="Search plants and artists"
+          onChange={setSearchText}
+          onSubmit={() => runSearch(searchText)}
+          value={searchText}
+        />
         <button className="nursery-donate" disabled={!hydrated || !canDonate} onClick={() => router.push("/nursery/donate")} type="button">
           Donate
         </button>
@@ -270,7 +244,7 @@ export function NurseryView() {
         </div>
       ) : null}
       {noMatches ? (
-        <div className="inventory-empty nursery-no-matches">
+        <div className="inventory-empty no-matches">
           <p>
             {search.trim()
               ? `No plants called “${search.trim()}”`
