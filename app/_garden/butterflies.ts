@@ -11,9 +11,11 @@ import { ART_TO_WORLD, type WindSample } from "./leaves";
  * few plants leave the garden.
  *
  * In flight a butterfly is the player's art in three parts (body and two
- * wings), seen from above on the garden's isometric slant: it turns to face
- * the way it flies, each wing beat squashes the wings in toward the body, and
- * it bobs up a little with each beat. Sitting, it switches to the side-on
+ * wings), laid flat and tipped back in 3D to the garden's isometric slant. It
+ * turns to face the way it flies, and each wing beat swings the wings up off
+ * the body on a hinge along it (a real 3D turn, so raised wings rise toward
+ * the viewer into a V), then down a little past flat. The body lifts on each
+ * downstroke. Sitting, it switches to the side-on
  * "wings up" drawing, swapping to "wings down" for a moment now and then. A
  * sitting butterfly rides its branch as the plant sways, and a strong gust
  * blows it off.
@@ -27,7 +29,7 @@ import { ART_TO_WORLD, type WindSample } from "./leaves";
  */
 
 const ART = "/figma/garden/ambiance";
-/** The three-part flying rig, in art units: where each part sits in an 18 x 12 box with the body down the middle. Wings beat around their inner edge. */
+/** The three-part flying rig, in art units: where each part sits in an 18 x 12 box with the body down the middle. Each wing hinges on its inner edge, along the body. */
 const RIG = {
   width: 18,
   height: 12,
@@ -40,8 +42,15 @@ const SITTING = {
   closed: { src: `${ART}/butterfly-wings-up.svg`, width: 13, height: 12 },
   open: { src: `${ART}/butterfly-wings-down.svg`, width: 18, height: 13 },
 };
-/** How flat the garden's ground plane is drawn, applied to the flying rig so it lies on the same slant. */
-const FLIGHT_SQUASH = 0.5 + 0.5 * (TILE_HALF_HEIGHT / TILE_HALF_WIDTH);
+/**
+ * How far the flying rig is tipped back, in degrees, so it lies on a slant
+ * like the garden's ground (a little steeper than flat on the ground, which
+ * would squash it too much to read).
+ */
+const FLIGHT_TILT = (Math.acos(0.5 + 0.5 * (TILE_HALF_HEIGHT / TILE_HALF_WIDTH)) * 180) / Math.PI;
+/** The wings' swing on each beat, in degrees from flat: a little below on the downstroke, up into a V on the upstroke. */
+const WING_DOWN = -15;
+const WING_UP = 80;
 const GROUND_SQUASH = TILE_HALF_HEIGHT / TILE_HALF_WIDTH;
 const EDGE = GRID_BOUNDS.width / 2 + 30;
 const SHADOW_OPACITY = 0.12;
@@ -53,7 +62,10 @@ const BASK_LENGTH = 1.1;
 type Perch = { id: string; anchor: Point; groundY: number; tips: Point[] };
 
 type Butterfly = {
+  /** Positioned and faded in the garden. */
   rig: HTMLDivElement;
+  /** Inside the rig: tipped back and turned to the heading, in 3D, so the wings can rise out of it. */
+  frame: HTMLDivElement;
   wings: [HTMLImageElement, HTMLImageElement];
   sitting: HTMLDivElement;
   closed: HTMLImageElement;
@@ -83,6 +95,8 @@ type Butterfly = {
   presence: number;
   /** Until then it flies free, startled, without steering for its plant. */
   scaredUntil: number;
+  /** 0..1: how hard it is working against a gust, eased so the beat speeds up and calms down smoothly. */
+  effort: number;
 };
 
 const random = (low: number, high: number) => low + Math.random() * (high - low);
@@ -198,11 +212,15 @@ export class ButterflySystem {
 
     const rig = box(RIG.width * scale, RIG.height * scale, 0.5);
     rig.style.opacity = "0";
+    // Opacity would flatten 3D on the same element, so the 3D lives one level in.
+    const frame = document.createElement("div");
+    Object.assign(frame.style, { inset: "0px", position: "absolute", transformStyle: "preserve-3d" });
+    rig.append(frame);
     const parts = [RIG.left, RIG.body, RIG.right].map((part) => {
       const element = image(part.src, part.width * scale, part.height * scale);
       Object.assign(element.style, { left: `${part.x * scale}px`, top: `${part.y * scale}px` });
       element.style.transformOrigin = part.origin;
-      rig.append(element);
+      frame.append(element);
       return element;
     });
 
@@ -230,6 +248,7 @@ export class ButterflySystem {
     const groundBottom = GRID_BOUNDS.top + GRID_BOUNDS.height - 40;
     const butterfly: Butterfly = {
       rig,
+      frame,
       wings: [parts[0], parts[2]],
       sitting,
       closed,
@@ -257,6 +276,7 @@ export class ButterflySystem {
       age: 0,
       presence: 1,
       scaredUntil: 0,
+      effort: 0,
     };
     this.choosePlant(butterfly);
     this.flock.push(butterfly);
@@ -417,14 +437,22 @@ export class ButterflySystem {
           butterfly.heading += turn * Math.min(1, dt * 6);
         }
         // Wing beats: quick, with the odd glide where the wings stay open.
-        const glide = Math.sin(now * 0.7 + butterfly.wander) > 0.85 ? 0.25 : 1;
-        butterfly.flap += 2 * Math.PI * s.butterflyFlap * glide * dt;
-        const spread = 0.15 + 0.85 * (0.5 + 0.5 * Math.cos(butterfly.flap));
-        for (const wing of butterfly.wings) wing.style.transform = `scale(${spread.toFixed(3)}, 1)`;
-        const bob = -s.butterflyBob * 0.5 * (1 - Math.cos(butterfly.flap)) * glide;
+        // In a gust it works harder to hold steady: faster beats, no gliding.
+        butterfly.effort += (Math.min(1, Math.abs(gust)) - butterfly.effort) * Math.min(1, dt * 3);
+        const glide = butterfly.effort < 0.2 && Math.sin(now * 0.7 + butterfly.wander) > 0.85 ? 0.25 : 1;
+        butterfly.flap += 2 * Math.PI * s.butterflyFlap * glide * (1 + s.butterflyGustFlap * butterfly.effort) * dt;
+        const lift = 0.5 - 0.5 * Math.cos(butterfly.flap);
+        const angle = WING_DOWN + (WING_UP - WING_DOWN) * lift;
+        butterfly.wings[0].style.transform = `rotateY(${angle.toFixed(1)}deg)`;
+        butterfly.wings[1].style.transform = `rotateY(${(-angle).toFixed(1)}deg)`;
+        // Each downstroke lifts the body; it sinks back as the wings go up.
+        const bob = -s.butterflyBob * 0.5 * (1 + Math.cos(butterfly.flap)) * glide;
+        // How wide the wings look from above, for the shadow.
+        const spread = Math.max(0.2, Math.cos((angle * Math.PI) / 180));
 
         butterfly.rig.style.zIndex = String(depthOrder(butterfly.y));
-        butterfly.rig.style.transform = `translate(${butterfly.x.toFixed(2)}px, ${(butterfly.y - butterfly.z + bob).toFixed(2)}px) scale(1, ${FLIGHT_SQUASH.toFixed(3)}) rotate(${(butterfly.heading + 180).toFixed(1)}deg)`;
+        butterfly.rig.style.transform = `translate(${butterfly.x.toFixed(2)}px, ${(butterfly.y - butterfly.z + bob).toFixed(2)}px)`;
+        butterfly.frame.style.transform = `rotateX(${FLIGHT_TILT.toFixed(1)}deg) rotate(${(butterfly.heading + 180).toFixed(1)}deg)`;
         butterfly.rig.style.opacity = opacity.toFixed(3);
         butterfly.shadow.style.transform = `translate(${butterfly.x.toFixed(2)}px, ${butterfly.y.toFixed(2)}px) scale(${(0.4 + 0.6 * spread).toFixed(3)}, 1)`;
         butterfly.shadow.style.opacity = (SHADOW_OPACITY * opacity * (1 - Math.min(1, butterfly.z / 160))).toFixed(3);

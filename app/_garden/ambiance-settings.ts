@@ -110,6 +110,8 @@ export type AmbianceSettings = {
   butterflyVisits: number;
   /** How hard a gust pushes butterflies, in garden pixels a second. A strong gust also blows sitting ones off. */
   butterflyGustPush: number;
+  /** How much faster a flying butterfly beats its wings in a full gust, to hold steady: 1 doubles the beat. 0 turns it off. */
+  butterflyGustFlap: number;
 
   /** How near a tapped plant bees and butterflies get startled, in garden pixels. 0 turns it off. */
   scareReach: number;
@@ -160,12 +162,13 @@ export const DEFAULTS: AmbianceSettings = {
   butterflyCount: 1,
   butterflySize: 1.3,
   butterflySpeed: 45,
-  butterflyFlap: 5,
+  butterflyFlap: 3.5,
   butterflyBob: 4,
   butterflyRest: 6,
   butterflyBask: 3,
   butterflyVisits: 3,
   butterflyGustPush: 45,
+  butterflyGustFlap: 1.1,
   scareReach: 70,
   scarePush: 110,
   scareTime: 1.2,
@@ -215,9 +218,10 @@ export const NUMBER_SETTINGS: { group: string; key: NumberSetting; label: string
   { group: "Butterflies", key: "butterflyFlap", label: "Flaps (/s)", min: 1, max: 15, step: 0.5 },
   { group: "Butterflies", key: "butterflyBob", label: "Bob", min: 0, max: 15, step: 0.5 },
   { group: "Butterflies", key: "butterflyRest", label: "Sit (s)", min: 1, max: 30, step: 0.5 },
-  { group: "Butterflies", key: "butterflyBask", label: "Wings open every (s)", min: 0.5, max: 15, step: 0.5 },
+  { group: "Butterflies", key: "butterflyBask", label: "Sitting: wings open every (s)", min: 0.5, max: 15, step: 0.5 },
   { group: "Butterflies", key: "butterflyVisits", label: "Plants a trip", min: 1, max: 10, step: 1 },
   { group: "Butterflies", key: "butterflyGustPush", label: "Gust push", min: 0, max: 300, step: 5 },
+  { group: "Butterflies", key: "butterflyGustFlap", label: "Gust flapping", min: 0, max: 4, step: 0.1 },
   { group: "Selecting a plant", key: "scareReach", label: "Scare reach", min: 0, max: 250, step: 5 },
   { group: "Selecting a plant", key: "scarePush", label: "Scare push", min: 0, max: 300, step: 5 },
   { group: "Selecting a plant", key: "scareTime", label: "Scared for (s)", min: 0.2, max: 4, step: 0.1 },
