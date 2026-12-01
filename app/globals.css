@@ -165,7 +165,8 @@ button { font: inherit; }
    padding plus up to 2 x 2px border, leaving a couple of pixels of slack. */
 @media (max-width: 760px) {
   .garden-home { border-width: 1px; }
-  .garden-header { align-items: flex-start; flex-basis: auto; flex-direction: column; gap: 16px; padding: 17px 18px 16px; }
+  /* Trimmed above and below the nav (was 17px and 16px) so the card grids get more height. */
+  .garden-header { align-items: flex-start; flex-basis: auto; flex-direction: column; gap: 16px; padding: 13px 18px 4px; }
   .garden-navigation {
     --nav-content-em: 10.8;
     display: flex;
@@ -261,7 +262,7 @@ button { font: inherit; }
 /* --u is one Figma pixel at the card's current size; cards and their action
    buttons are sized in it, so they shrink together on narrow phones. Each cell
    is a size container, so 100cqw is one card's width. */
-.inventory-grid { --u: calc(100cqw / 186.535); column-gap: calc(var(--card-width) * 0.0446); display: grid; justify-content: center; list-style: none; margin: 0; padding: 0; row-gap: calc(var(--card-width) * 0.0955); }
+.inventory-grid { --u: calc(100cqw / 186.535); column-gap: calc(var(--card-width) * 0.0446); display: grid; justify-content: center; list-style: none; margin: 0; padding: 0; row-gap: calc(var(--card-width) * 0.0536); }
 .inventory-cell { container-type: inline-size; position: relative; }
 .inventory-cell.is-selected { z-index: 3; }
 .inventory-card-button { background: none; border: 0; color: inherit; cursor: pointer; display: block; font: inherit; padding: 0; text-align: inherit; width: 100%; }
@@ -299,10 +300,13 @@ button { font: inherit; }
 .inventory-page-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .inventory-dots { align-items: center; display: flex; gap: 11.15px; }
 /* Touch screens (TODO 58): swiping turns the page, so the arrows go and just
-   the dots stay, centred and a little lower. That gives the cards about 40px
-   more height. Mouse and trackpad screens keep the arrows. */
+   the dots stay. That gives the cards about 40px more height. The dots sit
+   halfway between a full page's last row and the bottom of the screen: equal
+   space above and below the pager, then raised by half the empty height left
+   under the cards (--grid-slack, from card-grid.tsx). Mouse and trackpad
+   screens keep the arrows. */
 @media (hover: none) and (pointer: coarse) {
-  .inventory-pager { justify-content: center; margin-top: 8px; padding-bottom: clamp(10px, 2svh, 16px); }
+  .inventory-pager { justify-content: center; margin-top: 12px; padding-bottom: 12px; translate: 0 calc(var(--grid-slack, 0px) / -2); }
   .inventory-page-button { display: none; }
 }
 .inventory-dot { background: var(--ink); border-radius: 50%; height: 6.015px; opacity: 0.5; width: 6.015px; }

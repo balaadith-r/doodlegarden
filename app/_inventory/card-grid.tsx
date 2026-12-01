@@ -11,13 +11,17 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
  */
 
 // One card and the gaps between cards, in Figma pixels (402px wide frame).
-export const CARD = { width: 186.535, height: 204.098, gapX: 8.32, gapY: 17.82 };
+// The row gap is a little more than the column gap (it was 17.82 in Figma),
+// so more rows fit on short screens. Keep in step with .inventory-grid's row-gap.
+export const CARD = { width: 186.535, height: 204.098, gapX: 8.32, gapY: 10 };
 
 /**
  * `edge` is how far the cards' drawing frames sit in from the sides of the
  * page, so the toolbar can line its outer buttons up with them on any screen.
+ * `slack` is the empty height left under a full page of cards, so the page
+ * dots can sit halfway between the cards and the bottom of the screen.
  */
-export type GridFit = { columns: number; rows: number; cardWidth: number; edge: number };
+export type GridFit = { columns: number; rows: number; cardWidth: number; edge: number; slack: number };
 
 // The cards' area padding (.inventory-area), and a card's border and its
 // padding around the drawing frame, in Figma pixels (.plant-card).
@@ -31,6 +35,9 @@ const FRAME_INSET = 3.27;
 const SIDEWAYS_PHONE = "(orientation: landscape) and (max-height: 500px)";
 const SIDEWAYS_ROWS = 2;
 
+// The most phone cards shrink (a share of their full width) to fit 3 rows.
+const PHONE_SHRINK = 0.12;
+
 // A sideways drag at least this long (px), and mostly sideways, turns the page.
 const SWIPE_DISTANCE = 50;
 
@@ -42,28 +49,40 @@ const SWIPE_DISTANCE = 50;
  */
 function fitGrid(width: number, height: number): GridFit {
   const columns = Math.max(2, Math.floor((width + CARD.gapX) / (CARD.width + CARD.gapX)));
-  const cardWidth = Math.min(CARD.width, (width - CARD.gapX * (columns - 1)) / columns);
+  let cardWidth = Math.min(CARD.width, (width - CARD.gapX * (columns - 1)) / columns);
+  // Phones (two columns): if 3 rows don't quite fit the height, shrink the
+  // cards a little so they do, but never by more than PHONE_SHRINK; a much
+  // shorter screen keeps full-width cards and shows fewer rows.
+  if (columns === 2) {
+    const fitsThreeRows = ((height + 1) / (3 * CARD.height + 2 * CARD.gapY)) * CARD.width;
+    if (fitsThreeRows < cardWidth && fitsThreeRows >= cardWidth * (1 - PHONE_SHRINK)) cardWidth = fitsThreeRows;
+  }
   const scale = cardWidth / CARD.width;
   // A pixel of slack, so a screen exactly the design's size still fits 3 rows.
   const rows = Math.max(1, Math.floor((height + 1 + CARD.gapY * scale) / ((CARD.height + CARD.gapY) * scale)));
   // The grid is centred in the area; the column gap is a share of the card width (see .inventory-grid).
   const gridWidth = columns * cardWidth + (columns - 1) * cardWidth * 0.0446;
   const edge = AREA_PADDING + Math.max(0, (width - gridWidth) / 2) + CARD_BORDER + FRAME_INSET * scale;
-  return { columns, rows, cardWidth, edge };
+  const gridHeight = rows * CARD.height * scale + (rows - 1) * CARD.gapY * scale;
+  const slack = Math.max(0, height - gridHeight);
+  return { columns, rows, cardWidth, edge, slack };
 }
 
 /** The grid that fits the area the cards go in, kept up to date as it resizes. */
 export function useCardGrid(areaRef: RefObject<HTMLElement | null>) {
-  const [grid, setGrid] = useState<GridFit>({ columns: 2, rows: 3, cardWidth: CARD.width, edge: AREA_PADDING + CARD_BORDER + FRAME_INSET });
+  const [grid, setGrid] = useState<GridFit>({ columns: 2, rows: 3, cardWidth: CARD.width, edge: AREA_PADDING + CARD_BORDER + FRAME_INSET, slack: 0 });
 
   useEffect(() => {
     const area = areaRef.current;
     if (!area) return;
     function fit(width: number, height: number) {
       const fitted = fitGrid(width, height);
-      const next = window.matchMedia(SIDEWAYS_PHONE).matches ? { ...fitted, rows: SIDEWAYS_ROWS } : fitted;
+      // A sideways phone scrolls, so its dots just follow the cards (no slack to centre in).
+      const next = window.matchMedia(SIDEWAYS_PHONE).matches ? { ...fitted, rows: SIDEWAYS_ROWS, slack: 0 } : fitted;
       setGrid((current) =>
-        current.columns === next.columns && current.rows === next.rows && current.cardWidth === next.cardWidth && current.edge === next.edge ? current : next,
+        current.columns === next.columns && current.rows === next.rows && current.cardWidth === next.cardWidth && current.edge === next.edge && current.slack === next.slack
+          ? current
+          : next,
       );
     }
     const observer = new ResizeObserver(([entry]) => fit(entry.contentRect.width, entry.contentRect.height));
@@ -74,9 +93,9 @@ export function useCardGrid(areaRef: RefObject<HTMLElement | null>) {
   return grid;
 }
 
-/** For the page: lines the toolbar's outer buttons up with the cards' drawing frames. */
+/** For the page: lines the toolbar's outer buttons up with the cards' drawing frames, and places the page dots. */
 export function edgeStyle(grid: GridFit) {
-  return { "--frame-edge": `${grid.edge}px` } as React.CSSProperties;
+  return { "--frame-edge": `${grid.edge}px`, "--grid-slack": `${grid.slack}px` } as React.CSSProperties;
 }
 
 /** The grid's own style: the card width and one column per card. */
