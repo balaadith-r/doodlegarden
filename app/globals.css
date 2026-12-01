@@ -278,20 +278,26 @@ button { font: inherit; }
 .plant-card-artist { grid-column: 1; grid-row: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plant-card-signature { grid-column: 2; grid-row: 1 / span 2; height: calc(37.42 * var(--u)); }
 .plant-card-signature img { display: block; height: 100%; object-fit: contain; width: 100%; }
-/* Use and Delete sit beside the selected card, above the blur. */
-.inventory-actions { display: flex; gap: calc(5 * var(--u)); left: calc(100% + 20.47 * var(--u)); position: absolute; top: 50%; translate: 0 -50%; }
-.inventory-actions.is-left { left: auto; right: calc(100% + 20.47 * var(--u)); }
-.inventory-action { align-items: center; border: 0; cursor: pointer; display: inline-flex; flex: none; font-family: var(--font-hand), cursive; height: calc(60 * var(--u)); justify-content: center; line-height: 1; padding: 0.26em 0 0; position: relative; }
-.inventory-action:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.inventory-use, .inventory-delete { background: var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); font-size: calc(45 * var(--u)); width: calc(117 * var(--u)); }
+/* A picked card turns into its buttons, in the card's own box (TODO 65): a big
+   dark main button (Use, Add Plant, Donate; then Delete or Confirm) with a
+   row under it: Cancel, and in the Inventory a small trash at the right.
+   Sizes are from the Figma reference, in card pixels. */
+.card-actions { aspect-ratio: 186.535 / 204.098; display: grid; gap: calc(7 * var(--u)); grid-template-columns: minmax(0, 1fr) calc(50 * var(--u)); grid-template-rows: minmax(0, 1fr) calc(48 * var(--u)); width: 100%; }
+.card-actions.is-single { grid-template-columns: minmax(0, 1fr); }
+.card-action { align-items: center; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); cursor: pointer; display: flex; font-family: var(--font-hand), cursive; font-size: calc(30 * var(--u)); justify-content: center; line-height: 1; min-width: 0; padding: 0.26em 0 0; }
+.card-action:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.card-action-main { background: var(--ink); color: var(--paper); font-size: calc(45 * var(--u)); grid-column: 1 / -1; white-space: nowrap; }
+.card-action-wide { grid-column: 1 / -1; }
 /* Delete is red, so it never reads like Use. */
-.inventory-delete { background: #c0392b; font-size: calc(36 * var(--u)); width: calc(92 * var(--u)); }
-.inventory-keep { background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); font-size: calc(32 * var(--u)); width: calc(64 * var(--u)); }
-.inventory-trash { background: none; padding: 0; width: calc(39 * var(--u)); }
-/* The Figma box art includes its drop shadow, so it overhangs the button. */
-.inventory-trash-box { height: 113.33%; left: -10.26%; max-width: none; position: absolute; top: 0; width: 120.51%; }
-.inventory-trash-icon { height: auto; position: relative; width: calc(20.75 * var(--u)); }
-.inventory-veil { -webkit-backdrop-filter: blur(7.5px); backdrop-filter: blur(7.5px); background: rgb(187 187 187 / 0.12); inset: 0; position: absolute; z-index: 2; }
+.card-action-main.is-danger { background: #c0392b; border-color: #c0392b; }
+.card-action:disabled { cursor: default; }
+.card-action-main:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); border-color: transparent; }
+.card-action[aria-busy="true"] { cursor: progress; }
+.card-action-trash img { height: auto; margin-top: -0.26em; width: calc(18 * var(--u)); }
+/* Greyed while Delete asks to be confirmed. */
+.card-action-trash:disabled { opacity: 0.45; }
+/* Catches a tap anywhere but the picked card, to cancel it. */
+.inventory-veil { inset: 0; position: absolute; z-index: 2; }
 .inventory-pager { align-items: center; display: flex; flex: none; justify-content: space-between; margin-top: 14.6px; padding: 0 33.37px clamp(0px, calc(3svh - 12px), 16px); }
 .inventory-pager.is-hidden { visibility: hidden; }
 .inventory-page-button { background: none; border: 0; cursor: pointer; display: block; padding: 0; }
@@ -321,14 +327,9 @@ button { font: inherit; }
    donate) and Nursery plants already in your inventory. */
 .inventory-cell.is-done .plant-card { opacity: 0.45; }
 .inventory-cell.is-done .inventory-card-button { cursor: default; }
-/* One button by a picked card (Add Plant or Donate, then Confirm on the same
-   button), the same size as the Inventory's Use, centred in the next column
-   over, or the one before for the last column. */
-.inventory-actions.is-single { left: calc(100% + 43.1 * var(--u)); }
-.inventory-actions.is-single.is-left { left: auto; right: calc(100% + 43.1 * var(--u)); }
-.card-action-wide { background: var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); font-size: calc(45 * var(--u)); white-space: nowrap; width: calc(117 * var(--u)); }
-.card-action-wide:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); cursor: default; }
-.card-action-wide[aria-busy="true"] { cursor: progress; }
+/* The owned card (TODO 62): a greyed card, tapped, with its insides swapped
+   for one word in the middle. Tap again to flip back. */
+.owned-card { align-items: center; font-size: calc(58 * var(--u)); justify-content: center; line-height: 1; padding: 0.26em 0 0; }
 
 /* Nursery page: the Inventory's toolbar, grid and pager, with its own tools
    in the toolbar (filter, search, Donate, home). Sizes from the Figma Nursery

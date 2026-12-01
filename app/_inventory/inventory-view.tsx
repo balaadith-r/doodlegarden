@@ -9,9 +9,9 @@ import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
 import { donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
 import { noticeConfetti } from "../_nursery/nursery-notice";
-import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, useCardGrid, useSwipePages } from "./card-grid";
+import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "./card-grid";
 import { deletePlant, useInventory, type InventoryPlant } from "./inventory";
-import { PlantCard } from "./plant-card";
+import { OwnedCard, PlantCard } from "./plant-card";
 import { rarityRank } from "../_rarity/rarity";
 
 type SortKey = "latest" | "oldest" | "rarity" | "ownership";
@@ -88,6 +88,8 @@ export function InventoryView(props: InventoryViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState<Selection | null>(null);
+  // Donated cards tapped to show the owned card; tapping again flips them back.
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
@@ -115,6 +117,7 @@ export function InventoryView(props: InventoryViewProps) {
   // and the menu shut. The sort and filter are kept.
   useResetOnLeave(() => {
     setSelection(null);
+    setFlipped(new Set());
     setMenuOpen(false);
     setPage(0);
     setSearchText("");
@@ -174,8 +177,9 @@ export function InventoryView(props: InventoryViewProps) {
       props.onPick(plant);
       return;
     }
-    if (busy || (donating && donated.has(plant.id))) return;
-    setSelection((current) => (current?.id === plant.id ? null : { id: plant.id, confirming: false }));
+    if (busy) return;
+    if (donating && donated.has(plant.id)) setFlipped((current) => toggled(current, plant.id));
+    else setSelection({ id: plant.id, confirming: false });
   }
 
   function use(plant: InventoryPlant) {
@@ -256,69 +260,80 @@ export function InventoryView(props: InventoryViewProps) {
       <div className="inventory-area" ref={areaRef} {...swipe}>
         {hydrated && !isEmpty ? (
           <ul className="inventory-grid" style={gridStyle(grid)}>
-            {visible.map((plant, index) => {
+            {visible.map((plant) => {
               const isSelected = selected?.id === plant.id;
               const isDonated = donating && donated.has(plant.id);
-              // Actions go beside the card, on the left for the last column.
-              const actionsOnLeft = index % grid.columns === grid.columns - 1;
               return (
+                // Plants already donated are greyed out and can't be picked;
+                // tapping one flips it to say Donated.
                 <li className={`inventory-cell${isSelected ? " is-selected" : ""}${isDonated ? " is-done" : ""}`} key={plant.id}>
-                  {/* Plants already donated are greyed out and can't be picked. */}
-                  <button
-                    aria-disabled={isDonated || undefined}
-                    aria-label={isDonated ? `“${plant.name}”, already donated` : undefined}
-                    aria-pressed={props.mode === "pick" || isDonated ? undefined : isSelected}
-                    className="inventory-card-button"
-                    onClick={() => choose(plant)}
-                    type="button"
-                  >
-                    <PlantCard plant={plant} />
-                  </button>
-                  {isSelected && donating ? (
-                    <div className={actionsOnLeft ? "inventory-actions is-single is-left" : "inventory-actions is-single"}>
-                      {/* One button that asks again before it acts: Donate, then Confirm. */}
-                      <button
-                        aria-busy={busy}
-                        autoFocus
-                        className="inventory-action card-action-wide"
-                        disabled={busy}
-                        key={selected.confirming ? "confirm" : "donate"}
-                        onClick={() => (selected.confirming ? donate(plant) : setSelection({ id: plant.id, confirming: true }))}
-                        type="button"
-                      >
-                        {selected.confirming ? "Confirm" : "Donate"}
-                      </button>
-                    </div>
-                  ) : isSelected ? (
-                    <div className={actionsOnLeft ? "inventory-actions is-left" : "inventory-actions"}>
-                      {selected.confirming ? (
+                  {isSelected ? (
+                    // The picked card turns into its buttons.
+                    <div aria-label={`“${plant.name}”`} className={donating ? "card-actions is-single" : "card-actions"} role="group">
+                      {donating ? (
+                        // One button that asks again before it acts: Donate, then Confirm.
                         <>
-                          <button className="inventory-action inventory-delete" onClick={() => remove(plant)} type="button">
-                            Delete
+                          <button
+                            aria-busy={busy}
+                            autoFocus
+                            className="card-action card-action-main"
+                            disabled={busy}
+                            key={selected.confirming ? "confirm" : "donate"}
+                            onClick={() => (selected.confirming ? donate(plant) : setSelection({ id: plant.id, confirming: true }))}
+                            type="button"
+                          >
+                            {selected.confirming ? "Confirm" : "Donate"}
                           </button>
-                          {/* Focus lands on the safe choice. */}
-                          <button autoFocus className="inventory-action inventory-keep" onClick={() => setSelection({ id: plant.id, confirming: false })} type="button">
-                            Keep
+                          <button className="card-action card-action-wide" disabled={busy} onClick={() => setSelection(null)} type="button">
+                            Cancel
                           </button>
                         </>
                       ) : (
+                        // Use, with Cancel and the trash under it. The trash asks
+                        // first: Use turns into a red Delete and the trash greys
+                        // out; Cancel then backs out of deleting.
                         <>
-                          <button autoFocus className="inventory-action inventory-use" onClick={() => use(plant)} type="button">
-                            Use
+                          {selected.confirming ? (
+                            <button className="card-action card-action-main is-danger" key="delete" onClick={() => remove(plant)} type="button">
+                              Delete
+                            </button>
+                          ) : (
+                            <button autoFocus className="card-action card-action-main" key="use" onClick={() => use(plant)} type="button">
+                              Use
+                            </button>
+                          )}
+                          {/* Focus lands on the safe choice while asking. */}
+                          <button
+                            autoFocus={selected.confirming}
+                            className="card-action"
+                            key={selected.confirming ? "keep" : "cancel"}
+                            onClick={() => (selected.confirming ? setSelection({ id: plant.id, confirming: false }) : setSelection(null))}
+                            type="button"
+                          >
+                            {selected.confirming ? "Keep" : "Cancel"}
                           </button>
                           <button
                             aria-label={`Delete “${plant.name}”`}
-                            className="inventory-action inventory-trash"
+                            className="card-action card-action-trash"
+                            disabled={selected.confirming}
                             onClick={() => setSelection({ id: plant.id, confirming: true })}
                             type="button"
                           >
-                            <Image alt="" className="inventory-trash-box" height={68} src="/figma/inventory/trash-box.svg" width={47} />
-                            <Image alt="" className="inventory-trash-icon" height={22.8333} src="/figma/inventory/trash.svg" width={20.75} />
+                            <Image alt="" height={22.8333} src="/figma/inventory/trash.svg" width={20.75} />
                           </button>
                         </>
                       )}
                     </div>
-                  ) : null}
+                  ) : (
+                    <button
+                      aria-label={isDonated ? `“${plant.name}”, already donated` : undefined}
+                      className="inventory-card-button"
+                      onClick={() => choose(plant)}
+                      type="button"
+                    >
+                      {isDonated && flipped.has(plant.id) ? <OwnedCard label="Donated" /> : <PlantCard plant={plant} />}
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -342,7 +357,7 @@ export function InventoryView(props: InventoryViewProps) {
         </div>
       ) : null}
 
-      {/* Blurs everything but the selected card; tapping it cancels. */}
+      {/* While a card shows its buttons, tapping anywhere else cancels (it never picks another card). */}
       {selected ? <div aria-hidden className="inventory-veil" onClick={() => (busy ? undefined : setSelection(null))} /> : null}
     </div>
   );

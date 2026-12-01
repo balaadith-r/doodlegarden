@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { NurseryAdminBar } from "../_admin/nursery-admin-bar";
-import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, useCardGrid, useSwipePages } from "../_inventory/card-grid";
+import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
-import { PlantCard } from "../_inventory/plant-card";
+import { OwnedCard, PlantCard } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
 import { addFromNursery, nurseryNotice, useDonatedPlantIds, useNurseryPage, type NurseryCard, type NurseryShow, type NurserySort } from "./nursery";
@@ -24,6 +24,11 @@ const SHOWS: { key: NurseryShow; label: string }[] = [
   { key: "unowned", label: "Unowned" },
 ];
 
+
+/** The pop-up after adding a plant (out here, as the React linter takes Date.now in the handler for render code). */
+function addedNotice(kind: "added" | "failed", name: string) {
+  return { id: Date.now(), kind, name, confetti: kind === "added" ? noticeConfetti() : null };
+}
 
 /** A picked card's step: Add Plant, then Confirm on the same button. */
 type Selection = { id: string; confirming: boolean };
@@ -49,6 +54,8 @@ export function NurseryView() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState<Selection | null>(null);
+  // Greyed cards tapped to show the owned card; tapping again flips them back.
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [shownNoticeId, setShownNoticeId] = useState<number | null>(null);
 
@@ -80,6 +87,7 @@ export function NurseryView() {
   // and the menu shut. The sort and filter are kept.
   useResetOnLeave(() => {
     setSelection(null);
+    setFlipped(new Set());
     setMenuOpen(false);
     setPage(0);
     setSearchText("");
@@ -139,8 +147,9 @@ export function NurseryView() {
   const swipe = useSwipePages((step) => goToPage(result.page + step));
 
   function choose(card: NurseryCard) {
-    if (busy || card.owned) return;
-    setSelection((current) => (current?.id === card.id ? null : { id: card.id, confirming: false }));
+    if (busy) return;
+    if (card.owned) setFlipped((current) => toggled(current, card.id));
+    else setSelection({ id: card.id, confirming: false });
   }
 
   async function add(card: NurseryCard) {
@@ -152,7 +161,7 @@ export function NurseryView() {
       kind = "failed";
     }
     setBusy(false);
-    nurseryNotice.set({ id: Date.now(), kind, name: card.name, confetti: kind === "added" ? noticeConfetti() : null });
+    nurseryNotice.set(addedNotice(kind, card.name));
   }
 
   const onMenuOpenChange = useCallback((open: boolean) => setMenuOpen(open), []);
@@ -194,31 +203,20 @@ export function NurseryView() {
       <div className="inventory-area" ref={areaRef} {...swipe}>
         {hydrated && !isEmpty ? (
           <ul className="inventory-grid" style={gridStyle(grid)}>
-            {result.cards.map((card, index) => {
+            {result.cards.map((card) => {
               const isSelected = selected?.id === card.id;
-              // The button goes in the next column over, the one before for the last column.
-              const actionsOnLeft = index % grid.columns === grid.columns - 1;
               return (
                 // Plants already in your inventory (your own donations too) are
-                // greyed out and can't be picked.
+                // greyed out and can't be picked; tapping one flips it to say Owned.
                 <li className={`inventory-cell${isSelected ? " is-selected" : ""}${card.owned ? " is-done" : ""}`} key={card.id}>
-                  <button
-                    aria-disabled={card.owned || undefined}
-                    aria-label={card.owned ? `“${card.name}”, already in your inventory` : undefined}
-                    aria-pressed={card.owned ? undefined : isSelected}
-                    className="inventory-card-button"
-                    onClick={() => choose(card)}
-                    type="button"
-                  >
-                    <PlantCard ownLabel="You" plant={card} />
-                  </button>
                   {isSelected ? (
-                    <div className={actionsOnLeft ? "inventory-actions is-single is-left" : "inventory-actions is-single"}>
-                      {/* One button that asks again before it acts: Add Plant, then Confirm. */}
+                    // The picked card turns into its buttons: Add Plant (then
+                    // Confirm on the same button), and Cancel.
+                    <div aria-label={`“${card.name}”`} className="card-actions is-single" role="group">
                       <button
                         aria-busy={busy}
                         autoFocus
-                        className="inventory-action card-action-wide"
+                        className="card-action card-action-main"
                         disabled={busy}
                         key={selected.confirming ? "confirm" : "add"}
                         onClick={() => (selected.confirming ? add(card) : setSelection({ id: card.id, confirming: true }))}
@@ -226,8 +224,20 @@ export function NurseryView() {
                       >
                         {selected.confirming ? "Confirm" : "Add Plant"}
                       </button>
+                      <button className="card-action card-action-wide" disabled={busy} onClick={() => setSelection(null)} type="button">
+                        Cancel
+                      </button>
                     </div>
-                  ) : null}
+                  ) : (
+                    <button
+                      aria-label={card.owned ? `“${card.name}”, already in your inventory` : undefined}
+                      className="inventory-card-button"
+                      onClick={() => choose(card)}
+                      type="button"
+                    >
+                      {card.owned && flipped.has(card.id) ? <OwnedCard label="Owned" /> : <PlantCard ownLabel="You" plant={card} />}
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -255,7 +265,7 @@ export function NurseryView() {
         </div>
       ) : null}
 
-      {/* Blurs everything but the selected card; tapping it cancels. */}
+      {/* While a card shows its buttons, tapping anywhere else cancels (it never picks another card). */}
       {selected ? <div aria-hidden className="inventory-veil" onClick={() => (busy ? undefined : setSelection(null))} /> : null}
 
       {notice ? <NurseryNoticePopup notice={notice} onClose={closeNotice} /> : null}

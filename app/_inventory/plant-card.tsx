@@ -62,3 +62,15 @@ export function PlantCard({ ownLabel = "Original", plant }: { ownLabel?: string;
     </span>
   );
 }
+
+/**
+ * The "owned card" (TODO 62): a greyed-out card tapped to say why it's greyed.
+ * The same card with everything inside taken out and one word in the middle.
+ */
+export function OwnedCard({ label }: { label: string }) {
+  return (
+    <div className="plant-card owned-card">
+      <span>{label}</span>
+    </div>
+  );
+}

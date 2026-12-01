@@ -169,6 +169,13 @@ export function Pager({ label, onPage, page, pageCount }: { label: string; onPag
   );
 }
 
+/** A copy of `set` with `id` added, or taken out if it was there. */
+export function toggled(set: ReadonlySet<string>, id: string) {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
 /** The boxed house at the right of a toolbar: the way home to the garden, since the nav has no garden link. */
 export function HomeButton() {
   return (
