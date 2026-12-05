@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { motionReduced } from "../_lib/motion";
 import { ADMIN_TOOLS, revealLock } from "../_admin/admin";
 import { RevealAdminBar } from "../_admin/reveal-admin-bar";
 import { applyAdminRarity, plantImageUrl, type InventoryPlant } from "../_inventory/inventory";
@@ -132,7 +133,7 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
     // always ends up with exactly what was shown.
     if (ADMIN_TOOLS) applyAdminRarity(plant.id, result);
     setPhase("landed");
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (motionReduced()) return;
     setConfetti(celebrationConfetti());
     timersRef.current.push(window.setTimeout(() => setConfetti(null), CELEBRATION.confettiMs + 100));
   }

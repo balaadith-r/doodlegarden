@@ -346,6 +346,8 @@ button { font: inherit; }
 .search-box-icon { display: block; flex: none; }
 .search-box input { -webkit-appearance: none; appearance: none; background: none; border: 0; border-radius: 0; color: var(--ink); flex: 1; font-family: inherit; font-size: 24px; height: 100%; line-height: 1; min-width: 0; outline: none; padding: 0.26em 0 0; }
 .search-box input::placeholder { color: var(--ink); opacity: 1; }
+/* The result count at the search box's right end (TODO 61). */
+.search-box-count { flex: none; font-size: 20px; line-height: 1; opacity: 0.55; padding-top: 0.26em; }
 .search-box input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .nursery-donate { background: var(--ink); border: 0; margin-left: auto; box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); cursor: pointer; flex: none; font-family: inherit; font-size: 28px; height: 32px; line-height: 1; padding: 0.26em 0 2px; width: 96.5px; }
 .nursery-donate:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); box-shadow: none; cursor: default; }
@@ -358,7 +360,7 @@ button { font: inherit; }
 .nursery-notice { align-items: center; animation: reveal-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); display: flex; flex-direction: column; max-width: 100%; padding: 19px 14px 27px; position: relative; text-align: center; width: 288px; }
 .nursery-notice p { font-size: 46px; line-height: 0.95; margin: 0; overflow-wrap: anywhere; }
 /* Flex-centred like the Inventory's back: with padding alone the text sat below the box. */
-.nursery-notice-okay { align-items: center; background: var(--paper); border: 1px solid var(--ink); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; font-size: 34px; height: 34px; justify-content: center; line-height: 1; margin-top: 22px; padding: 0.2em 0 0; width: 66.7px; }
+.nursery-notice-okay { align-items: center; background: var(--paper); border: 1px solid var(--ink); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; font-size: 27px; height: 34px; justify-content: center; line-height: 1; margin-top: 22px; padding: 0.2em 0 0; width: 66.7px; }
 .nursery-notice-okay:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .nursery-confetti { height: 0; left: 50%; pointer-events: none; position: absolute; top: 50%; width: 0; }
 
@@ -439,6 +441,152 @@ button { font: inherit; }
   .rarity-fill-ultra-legendary { animation: rarity-cycle-fill var(--rarity-cycle-speed) linear infinite; }
 }
 
+/* Me page (TODO 15): sign up, fill in details, the profile, settings and its
+   edit pop-up. Sizes are from the Figma Me frames (402 x 874), measured from
+   the glyphs: margins put each line's letters where the design has them.
+   Katibeh (sign-up screens and the email, -4% spacing) sits high in its line
+   box, so its buttons (flex-centred: a plain button tops overflowing text
+   instead) pad the top ~0.46em to look centred; the hand font uses the
+   usual 0.26em. On phones shorter than the design, the big gaps
+   give up height first (--short is how much shorter), as the page never
+   scrolls. */
+/* Phone-width and centred on wider screens, like Plant New. */
+.me-page { --short: max(0px, 874px - 100svh); align-self: center; display: flex; flex: 1; flex-direction: column; font-family: var(--font-hand), cursive; max-width: 440px; min-height: 0; position: relative; width: 100%; }
+.me-page :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.me-toolbar { display: flex; flex: none; justify-content: space-between; padding: 9.5px 10px 0 9px; }
+.me-toolbar-end { display: flex; gap: 9.5px; }
+
+/* Sign up / Login. */
+/* Each element works out its own -4% (an em in letter-spacing is the size
+   where it's declared, so it can't just be inherited from the page). */
+.me-signup, .me-details, .me-signed-in { font-family: var(--font-katibeh), serif; }
+.me-signup, .me-signup *, .me-details, .me-details *, .me-signed-in { letter-spacing: -0.04em; }
+.me-signup-body { display: flex; flex-direction: column; padding: 0 13.4px; }
+/* Shrinks a little on phones narrower than the design, to stay on one line. */
+.me-signup-title { font-size: min(80.8px, 21.1vw); font-weight: 400; line-height: 1; margin: max(24px, 82.5px - var(--short) / 2) 0 0; }
+.me-signup-text { font-size: 35.7px; line-height: 0.66; margin: -11px 0 0; }
+/* The button with the doodles standing on it: their stems run down behind it. */
+.me-google-area { margin-top: max(92px, 111px - var(--short) / 2); position: relative; }
+.me-doodle { height: auto; pointer-events: none; position: absolute; }
+.me-doodle-flowers { bottom: calc(100% - 16px); left: -4.4px; rotate: 10deg; transform-origin: 50% 100%; width: 98px; }
+.me-doodle-clouds { bottom: calc(100% - 24px); left: 185.6px; width: 104px; }
+.me-doodle-grass { bottom: calc(100% - 8.4px); right: -3.7px; width: 95px; }
+.me-google { align-items: center; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); cursor: pointer; display: flex; font: inherit; font-size: 40.4px; height: 49px; justify-content: center; line-height: 1; padding: 0.46em 0 0 30px; position: relative; white-space: nowrap; width: 100%; }
+.me-google-logo { left: 16px; position: absolute; top: 50%; translate: 0 -50%; }
+.me-google:disabled { cursor: progress; }
+.me-not-now { align-self: flex-end; background: none; border: 0; color: var(--ink); cursor: pointer; font: inherit; font-size: 26.4px; line-height: 1; margin: 13.5px 26px 0 0; padding: 4px 0; text-decoration: underline; text-decoration-skip-ink: none; text-decoration-thickness: 1.5px; text-underline-offset: 0.1em; }
+.me-unlocks { align-items: center; background: var(--paper); border: 2px solid var(--ink); bottom: max(24px, 100px - var(--short) / 2); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); display: flex; font: inherit; font-size: 36.3px; height: 41px; justify-content: center; left: 50%; line-height: 1; padding: 0.46em 0 0; position: absolute; translate: -50% 0; white-space: nowrap; width: 236px; }
+/* Greyed until there's an info screen for it. */
+.me-unlocks:disabled { cursor: default; opacity: 0.4; }
+
+/* Fill in some details. */
+.me-details { align-items: center; }
+.me-details > .me-toolbar { align-self: stretch; }
+.me-details-title { font-size: 56.4px; font-weight: 400; line-height: 1; margin: max(16px, 38.5px - max(0px, var(--short) - 58px)) 0 0; text-align: center; white-space: nowrap; }
+.me-details-label { align-self: flex-start; font-size: 36px; line-height: 1; margin: 7.6px 0 0 27.5px; white-space: nowrap; }
+/* The name as typed is bigger than the placeholder (21.7px, the design's). */
+.me-details-input { background: var(--paper); border: 2px solid var(--ink); border-radius: 0; color: var(--ink); font: inherit; font-size: 32px; height: 41px; line-height: 1; margin-top: -9px; max-width: calc(100% - 56px); padding: 0.46em 7px 0; width: 346px; }
+.me-details-input::placeholder { color: var(--ink); font-size: 21.7px; opacity: 1; }
+.me-details-input:focus-visible { box-shadow: inset 0 0 0 1px var(--ink); outline: none; }
+.me-details-status { align-self: flex-end; font-size: 20.1px; line-height: 1; margin: 7px 47px 0 0; min-height: 1em; }
+.me-details-sign-label { margin-top: 25px; }
+/* The pad: the design's red box, the same shape as the cards' Sign slot. */
+.me-details-pad { margin-top: -11px; max-width: calc(100% - 66px); width: 335px; }
+.signature-pad { aspect-ratio: 57.81 / 37.42; background: var(--paper); border: 1px solid var(--ink); cursor: crosshair; display: block; touch-action: none; user-select: none; -webkit-user-select: none; width: 100%; }
+.signature-pad.is-erasing { cursor: cell; }
+.signature-pad.is-locked { cursor: default; }
+.signature-tools { margin-top: 12px; }
+.me-lock { font-family: var(--font-katibeh), serif; font-size: 36px; padding-top: 0.46em; width: 124px; }
+/* Locked looks greyed like a disabled button, but a tap unlocks it. */
+.me-lock[aria-pressed="true"] { background: none; box-shadow: none; opacity: 0.4; }
+.me-create { align-items: center; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); cursor: pointer; display: flex; font: inherit; font-size: 36.6px; height: 40px; justify-content: center; line-height: 1; margin-top: max(14px, 72px - var(--short)); padding: 0.46em 0 0; white-space: nowrap; width: 236px; }
+.me-create:disabled { box-shadow: none; cursor: default; opacity: 0.4; }
+
+/* The profile. */
+.me-joined { align-self: flex-end; font-size: 19px; line-height: 1; margin: 10.5px 15px 0 0; }
+/* Letters stand on the baseline 10.5px above the rule (line-height 0.4 puts
+   the baseline at the bottom of the line box); long names shrink (--fit). */
+.me-username { border-bottom: 1px solid var(--ink); font-size: calc(74px * var(--fit, 1)); font-weight: 400; line-height: 0.4; margin: 22.2px auto 0; max-width: calc(100% - 40px); overflow-x: clip; padding: 0 0 10.5px; text-align: center; text-overflow: ellipsis; white-space: nowrap; width: 281px; }
+.me-pinned-label { font-size: 18px; line-height: 1; margin: 6.2px 0 0; text-align: center; }
+.me-pins { display: grid; gap: 10.5px; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; margin: 5.2px auto 0; max-width: calc(100% - 20px); padding: 0; width: 362px; }
+.me-pin { container-type: inline-size; position: relative; }
+.me-pin.is-selected { z-index: 3; }
+/* The pinned card: a narrower card (--u is a card pixel) with just the
+   drawing, name and rarity, measured from the design's small-vs-full card
+   comparison: the frame sits closer to the edge and the text is a touch
+   smaller than on a full card. */
+/* The gap around the frame is a whole 2px on every side (the design's ~1.7):
+   fractional gaps round differently top and sides on 1x screens, so the
+   frame looked off-centre on a laptop. */
+.pinned-card { --u: calc(100cqw / 112.5); aspect-ratio: 112.5 / 168; padding: 2px 2px 0; }
+.pinned-card .plant-card-frame { height: calc(96 * var(--u)); }
+.pinned-card .plant-card-name { font-size: calc(31 * var(--u)); margin-top: calc(6.5 * var(--u)); padding: 0 calc(2 * var(--u)); }
+.pinned-card-rarity { display: block; font-size: calc(19.4 * var(--u)); line-height: 1; margin-top: calc(2.4 * var(--u)); text-align: center; white-space: nowrap; }
+.me-pin-actions { --u: calc(100cqw / 112.5); aspect-ratio: 112.5 / 168; display: grid; gap: calc(6.3 * var(--u)); grid-template-rows: minmax(0, 1fr) calc(42 * var(--u)); }
+.me-pin-replace, .me-pin-remove { align-items: center; border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); cursor: pointer; display: flex; font-family: inherit; justify-content: center; line-height: 1; padding: 0.26em 0 0; }
+.me-pin-replace { background: var(--ink); color: var(--paper); font-size: calc(32 * var(--u)); }
+.me-pin-remove { background: var(--paper); color: var(--ink); font-size: calc(24 * var(--u)); }
+.me-pin-empty { --u: calc(100cqw / 112.5); align-items: center; aspect-ratio: 112.5 / 168; background: none; border: 2px solid color-mix(in srgb, var(--ink) 40%, var(--paper)); color: color-mix(in srgb, var(--ink) 45%, var(--paper)); cursor: pointer; display: flex; font-family: inherit; font-size: calc(70 * var(--u)); justify-content: center; line-height: 1; padding: 0.2em 0 0; width: 100%; }
+.me-view-garden { align-items: center; border: 2px solid var(--ink); color: var(--ink); display: flex; flex: none; font-size: 32px; height: 35px; justify-content: center; line-height: 1; margin: 18.2px auto 0; max-width: calc(100% - 20px); padding: 0.26em 0 0; text-decoration: none; width: 361px; }
+.admin-bar.admin-me { bottom: 6px; top: auto; }
+
+/* Settings. */
+.me-settings-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.me-signed-in { font-size: 23.5px; line-height: 1; margin: 13.5px 10px 0 9.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-heading { font-size: 64px; font-weight: 400; line-height: 1; margin: 0; }
+/* You, the name changes left and the pencil, placed as in the design. */
+.me-you { flex: none; height: 53px; margin: 9.5px 10px 0; position: relative; }
+.me-you .me-heading { left: -0.5px; position: absolute; top: 2.1px; }
+.me-changes { font-size: 15.2px; line-height: 1; position: absolute; right: 48.3px; top: 40.6px; white-space: nowrap; }
+.me-changes.is-used-up { opacity: 0.45; }
+.me-edit-button { align-items: center; background: var(--paper); border: 1px solid var(--ink); cursor: pointer; display: flex; height: 40px; justify-content: center; padding: 0; position: absolute; right: 0; top: 12.8px; width: 42px; }
+.me-row { align-items: flex-start; background: none; border: 2px solid var(--ink); color: var(--ink); cursor: pointer; display: flex; flex: none; font-family: inherit; font-size: 36px; justify-content: space-between; line-height: 1; margin: 10px 10px 0; padding: 4.4px 23px 0 5px; text-align: left; }
+/* The name sits on the label's line. Tall letters aren't cut at the top (the
+   padding/margin pair widens the ellipsis clip upward); anything hanging below
+   (g, j, y, _) tucks behind the bottom border, which the Name row clips at. */
+.me-row:first-of-type { height: 40px; overflow: hidden; }
+.me-row-value { margin: -0.2em 0 -0.4em; overflow: hidden; padding: 0.2em 0 0.4em 12px; text-overflow: ellipsis; white-space: nowrap; }
+.me-row-sign { height: 76px; margin-top: 10.5px; padding-right: 10.7px; }
+/* The Sign slot: the card's slot shape, never drawn; the signature fills it. */
+.me-sign-slot { aspect-ratio: 57.81 / 37.42; flex: none; margin-top: 2px; width: 91px; }
+.me-sign-slot img { display: block; height: 100%; object-fit: contain; width: 100%; }
+.me-game { margin: max(16px, 63px - var(--short)) 0 0 9px; }
+.me-toggle { column-gap: 8px; cursor: pointer; display: grid; flex: none; grid-template-columns: 1fr 21px; margin: 1px 21px 0 13.6px; }
+.me-game + .me-toggle { margin-top: 0; }
+.me-toggle.is-disabled { cursor: default; opacity: 0.4; }
+.me-toggle-label { font-size: 36px; line-height: 1; }
+.me-toggle-box { align-items: center; border: 1px solid var(--ink); display: flex; height: 21px; justify-content: center; margin-top: 2px; width: 21px; }
+.me-toggle input:focus-visible + .me-toggle-box { outline: 2px solid var(--ink); outline-offset: 3px; }
+.me-toggle-caption { font-size: 16px; grid-column: 1 / -1; line-height: 1; margin-top: -10px; text-align: right; }
+.me-guide { background: var(--paper); border: 2px solid var(--ink); color: var(--ink); flex: none; font-family: inherit; font-size: 32px; height: 46px; line-height: 1; margin: 9.1px 22px 0 19px; padding: 0.26em 0 0; }
+.me-guide:disabled { cursor: default; opacity: 0.4; }
+/* Joined date, Sign out and the version, kept to the bottom. */
+.me-settings-foot { flex: none; height: 90px; margin-top: auto; position: relative; }
+.me-joined-date { bottom: 59px; font-size: 23px; left: 15px; line-height: 1; margin: 0; position: absolute; white-space: nowrap; }
+.me-sign-out { background: none; border: 0; bottom: 13.5px; color: var(--ink); cursor: pointer; font-family: inherit; font-size: 36.6px; left: 15px; line-height: 1; padding: 0; position: absolute; }
+.me-version { bottom: 16.4px; font-size: 18px; line-height: 1; position: absolute; right: 18.3px; white-space: nowrap; }
+/* The edit pop-up sits over the rows it edits; the veil under it covers the
+   whole screen, nav included, so only the pop-up can be tapped. */
+/* Greys out the page behind the pop-up (paper at 60% over it matches the 0.4
+   opacity of greyed buttons), so it reads as not clickable. The nav, already
+   greyed and locked in settings, sits above it with its line untouched. */
+.me-veil { background: rgb(255 244 224 / 0.6); inset: 0; position: fixed; z-index: 20; }
+body:has(.me-veil) .garden-header { z-index: 22; }
+.me-edit { align-items: center; background: var(--paper); border: 2px solid var(--ink); display: flex; flex-direction: column; left: 10px; padding: 30.5px 9.5px 20px; position: absolute; right: 10px; z-index: 21; }
+.me-edit-input { align-self: stretch; background: var(--paper); border: 2px solid var(--ink); border-radius: 0; color: var(--ink); font-family: inherit; font-size: 32px; height: 46px; line-height: 1; padding: 0.26em 9px 0; }
+.me-edit-input:disabled { opacity: 0.4; }
+.me-edit-input:focus-visible { box-shadow: inset 0 0 0 1px var(--ink); outline: none; }
+.me-edit-status { align-self: flex-end; font-size: 16px; line-height: 1; margin: 4.9px 13.7px 0 0; min-height: 1em; }
+/* Shrinks on short phones, so the pop-up still ends above the page bottom. */
+.me-edit-pad { margin-top: 11.9px; max-width: calc(100% - 23px); width: min(336px, 336px - 1.545 * max(0px, var(--short) - 160px)); }
+.me-edit .signature-tools { margin-top: 9.4px; }
+.me-edit-buttons { display: flex; gap: 11.6px; margin-top: 37.7px; }
+.me-edit-cancel, .me-edit-save { border: 2px solid var(--ink); cursor: pointer; font-family: inherit; font-size: 32px; height: 46px; line-height: 1; padding: 0.26em 0 0; width: 130px; }
+.me-edit-cancel { background: var(--paper); color: var(--ink); }
+.me-edit-save { background: var(--ink); color: var(--paper); }
+.me-edit-save:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); border-color: transparent; cursor: default; }
+.me-edit-cancel:disabled { cursor: default; opacity: 0.4; }
+
 /* A phone held sideways. Every page is laid out for an upright screen, and
    squeezing them into ~375px of height cut things off, so here alone the page
    grows to its natural height and scrolls. Upright phones, tablets and
@@ -455,6 +603,10 @@ button { font: inherit; }
   .reveal-layout { --u: min(1px, calc(100vw / 402)); }
   /* The inventory picker sits inside the garden, so it scrolls on its own. */
   .garden-picker { overflow-y: auto; }
+  /* The Me page keeps the design's spacing and scrolls; Sign up stays the
+     design's height, as What Unlocks is pinned to its bottom. */
+  .me-page { --short: 0px; flex: 1 0 auto; }
+  .me-signup { min-height: 808px; }
 }
 
 /* Too narrow for the layouts (under 340px, such as the first iPhone SE or a

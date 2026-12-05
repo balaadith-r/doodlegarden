@@ -7,23 +7,8 @@ import { addPlant, svgDataUrl } from "../_inventory/inventory";
 import { rarityEngine } from "../_rarity/engine";
 import { pendingReveal } from "../_rarity/pending-reveal";
 import { diamondPoints, gridToWorld, TILE_HALF_HEIGHT } from "../_garden/geometry";
-import {
-  addPoint,
-  ANCHOR,
-  BOX,
-  clipToBox,
-  DRAWING_TO_WORLD,
-  drawingToSvg,
-  hasInk,
-  INK,
-  inkBounds,
-  isInsideBox,
-  PEN_WIDTH,
-  strokePath,
-  strokesMarkup,
-  type Stroke,
-  type Tool,
-} from "./drawing";
+import { ANCHOR, BOX, DRAWING_TO_WORLD, drawingToSvg, hasInk, INK, inkBounds, PEN_WIDTH, strokePath, strokesMarkup, type Stroke, type Tool } from "./drawing";
+import { useStrokeInput } from "./stroke-input";
 
 // Long enough for a fun name, short enough to fit one line on a card.
 const NAME_LIMIT = 20;
@@ -33,20 +18,9 @@ const NAME_LIMIT = 20;
 const TILE = { x: 46.913 - 79.11, y: 362.871 - 255.57, width: 308.174, height: 171.014 };
 const STAGE = { x: TILE.x, y: 0, width: TILE.width, height: TILE.y + TILE.height };
 
-type Gesture = {
-  pointerId: number;
-  toBox: DOMMatrix;
-  segments: Stroke[];
-  current: Stroke | null;
-  /** The previous sample, in box units, whether or not it was inside. */
-  last: { x: number; y: number } | null;
-};
-
 function DrawingStage({ strokes, tool, onCommit }: { strokes: Stroke[]; tool: Tool; onCommit: (segments: Stroke[]) => void }) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const gestureRef = useRef<Gesture | null>(null);
-  const frameRef = useRef(0);
-  const [live, setLive] = useState<Stroke[]>([]);
+  const { live, handlers } = useStrokeInput(svgRef, BOX, tool, onCommit);
   // Mask and clip ids must be unique on the page and valid inside url(#...).
   const idPrefix = useId().replace(/[^a-zA-Z0-9]/g, "");
   const clipId = `${idPrefix}clip`;
@@ -57,89 +31,11 @@ function DrawingStage({ strokes, tool, onCommit }: { strokes: Stroke[]; tool: To
   const erasingLive = live.length > 0 && live[0].tool === "eraser";
   const markup = erasingLive ? strokesMarkup([...strokes, ...live], `${idPrefix}l`) : committed;
 
-  function scheduleRender() {
-    if (frameRef.current) return;
-    frameRef.current = requestAnimationFrame(() => {
-      frameRef.current = 0;
-      const gesture = gestureRef.current;
-      setLive(gesture ? gesture.segments.map((segment) => ({ ...segment, points: [...segment.points] })) : []);
-    });
-  }
-
-  function addClientPoint(gesture: Gesture, clientX: number, clientY: number) {
-    const { x, y } = new DOMPoint(clientX, clientY).matrixTransform(gesture.toBox);
-    const last = gesture.last;
-    gesture.last = { x, y };
-
-    const startSegment = (startX: number, startY: number) => {
-      gesture.current = { tool, points: [] };
-      gesture.segments.push(gesture.current);
-      addPoint(gesture.current.points, startX, startY);
-    };
-
-    if (!last) {
-      if (isInsideBox(x, y)) startSegment(x, y);
-      return;
-    }
-
-    // Nothing is ever drawn outside the box. Leaving it ends the line exactly
-    // at the edge; coming back starts a new line at the edge it crossed.
-    const clip = clipToBox(last.x, last.y, x, y);
-    if (!clip) {
-      gesture.current = null;
-      return;
-    }
-    const [start, end] = clip;
-    const at = (t: number) => [last.x + (x - last.x) * t, last.y + (y - last.y) * t] as const;
-    if (!gesture.current || start > 0) startSegment(...at(start));
-    addPoint(gesture.current!.points, ...at(end));
-    if (end < 1) gesture.current = null;
-  }
-
-  function handlePointerDown(event: React.PointerEvent<SVGSVGElement>) {
-    if (gestureRef.current) return; // One finger draws; others are ignored.
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    const matrix = svgRef.current?.getScreenCTM();
-    if (!matrix) return;
-
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const gesture: Gesture = { pointerId: event.pointerId, toBox: matrix.inverse(), segments: [], current: null, last: null };
-    gestureRef.current = gesture;
-    addClientPoint(gesture, event.clientX, event.clientY);
-    scheduleRender();
-  }
-
-  function handlePointerMove(event: React.PointerEvent<SVGSVGElement>) {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    // Coalesced events carry the in-between samples a fast stroke would
-    // otherwise lose, so curves stay smooth.
-    const samples = event.nativeEvent.getCoalescedEvents?.() ?? [];
-    for (const sample of samples.length > 0 ? samples : [event.nativeEvent]) {
-      addClientPoint(gesture, sample.clientX, sample.clientY);
-    }
-    scheduleRender();
-  }
-
-  function finishGesture(event: React.PointerEvent<SVGSVGElement>) {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    gestureRef.current = null;
-    cancelAnimationFrame(frameRef.current);
-    frameRef.current = 0;
-    setLive([]);
-    const segments = gesture.segments.filter((segment) => segment.points.length > 0);
-    if (segments.length > 0) onCommit(segments);
-  }
-
   return (
     <svg
       aria-label="Drawing area"
       className={tool === "eraser" ? "drawing-stage is-erasing" : "drawing-stage"}
-      onPointerCancel={finishGesture}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={finishGesture}
+      {...handlers}
       ref={svgRef}
       role="img"
       viewBox={`${STAGE.x} ${STAGE.y} ${STAGE.width} ${STAGE.height}`}

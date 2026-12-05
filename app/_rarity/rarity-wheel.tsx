@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { rarityShares, type RarityOdds } from "./engine";
 import type { Rarity } from "./rarity";
+import { motionReduced } from "../_lib/motion";
 
 type SpinSettings = {
   durationMs: number;
@@ -153,7 +154,7 @@ export function RarityWheel({
     targetRef.current ??= landingAngle(wedge, spot);
     const target = targetRef.current;
     const settings: SpinSettings = SPIN_SPEEDS[spin.speed];
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = motionReduced();
     const from = angleRef.current;
     // The first time past `from` that the hand points at the target, plus the
     // extra full turns.

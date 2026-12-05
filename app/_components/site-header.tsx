@@ -42,6 +42,7 @@ const navigation: readonly NavItem[] = [
   {
     label: "Me",
     className: "me-link",
+    href: "/me",
     icons: [{ className: "me-flower", src: "/figma/me-flower.svg" }],
   },
 ];

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pinSlot, PIN_SLOTS, setPinned, useAccount } from "../_account/account";
 import { pendingPlant } from "../_garden/layout";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
@@ -23,7 +24,7 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "ownership", label: "Ownership" },
 ];
 
-// Picking a plant to donate only shows originals, so sorting by owner means nothing.
+// Picking a plant to donate or pin only shows originals, so sorting by owner means nothing.
 const DONATE_SORTS = SORTS.filter((option) => option.key !== "ownership");
 
 type FilterKey = "all" | "original" | "bought";
@@ -70,7 +71,9 @@ type InventoryViewProps =
   /** Choosing a plant for a garden tile: picking a card chooses it straight away. */
   | { mode: "pick"; onPick: (plant: InventoryPlant) => void; onCancel: () => void }
   /** Choosing one of your originals to donate to the Nursery: Donate, then Confirm. */
-  | { mode: "donate" };
+  | { mode: "donate" }
+  /** Choosing one of your originals to pin on your profile (the Me page): Pin. */
+  | { mode: "pin" };
 
 export function InventoryView(props: InventoryViewProps) {
   const router = useRouter();
@@ -79,9 +82,15 @@ export function InventoryView(props: InventoryViewProps) {
   const donated = useDonatedPlantIds();
   const areaRef = useRef<HTMLDivElement>(null);
   const grid = useCardGrid(areaRef);
+  const account = useAccount();
   const donating = props.mode === "donate";
-  // Only your own drawings can be donated, so bought plants aren't offered.
-  const plants = useMemo(() => (donating ? allPlants.filter((plant) => plant.artist === null) : allPlants), [allPlants, donating]);
+  const pinning = props.mode === "pin";
+  // Only your own drawings can be donated or pinned, so bought plants aren't offered.
+  const originalsOnly = donating || pinning;
+  const plants = useMemo(() => (originalsOnly ? allPlants.filter((plant) => plant.artist === null) : allPlants), [allPlants, originalsOnly]);
+  // Pinning: plants already on the profile are greyed out, like ones already donated.
+  const pinned = useMemo(() => new Set(account?.pinned.filter((id): id is string => id !== null)), [account]);
+  const isTaken = (plant: InventoryPlant) => (donating ? donated.has(plant.id) : pinning && pinned.has(plant.id));
 
   const [sort, setSort] = useState<SortKey>("latest");
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -94,8 +103,8 @@ export function InventoryView(props: InventoryViewProps) {
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
 
-  const shownFilter = donating ? "all" : filter;
-  const shownSort = donating && sort === "ownership" ? "latest" : sort;
+  const shownFilter = originalsOnly ? "all" : filter;
+  const shownSort = originalsOnly && sort === "ownership" ? "latest" : sort;
   const searchKey = search.trim().toLowerCase();
   const sorted = useMemo(
     () => sortPlants(plants.filter((plant) => matchesFilter(plant, shownFilter) && matchesSearch(plant, searchKey)), shownSort),
@@ -178,8 +187,23 @@ export function InventoryView(props: InventoryViewProps) {
       return;
     }
     if (busy) return;
-    if (donating && donated.has(plant.id)) setFlipped((current) => toggled(current, plant.id));
+    if (isTaken(plant)) setFlipped((current) => toggled(current, plant.id));
     else setSelection({ id: plant.id, confirming: false });
+  }
+
+  // The pin picker is opened from the profile, which says which slot to fill;
+  // both ways out go back to the profile.
+  function backToProfile() {
+    if (pinSlot.get() !== null) router.back();
+    else router.replace("/me");
+    pinSlot.set(null);
+  }
+
+  function pin(plant: InventoryPlant) {
+    const empty = account?.pinned.findIndex((id) => id === null) ?? -1;
+    const slot = pinSlot.get() ?? (empty >= 0 ? empty : 0);
+    setPinned(Math.min(slot, PIN_SLOTS - 1), plant.id);
+    backToProfile();
   }
 
   function use(plant: InventoryPlant) {
@@ -195,6 +219,11 @@ export function InventoryView(props: InventoryViewProps) {
   // Donating sends the plant off, then shows the Nursery's first page with
   // the pop-up (and confetti) over it.
   async function donate(plant: InventoryPlant) {
+    // Donating needs a signature: a guest goes to sign up first.
+    if (!account) {
+      router.push("/me");
+      return;
+    }
     setBusy(true);
     let kind: "donated" | "failed" = "donated";
     try {
@@ -217,8 +246,8 @@ export function InventoryView(props: InventoryViewProps) {
   const sortLabel = SORTS.find((option) => option.key === shownSort)?.label;
   const filterLabel = FILTERS.find((option) => option.key === shownFilter)?.label;
   const menuGroups = [
-    { label: "Sort", options: donating ? DONATE_SORTS : SORTS, value: shownSort, onChoose: (key: string) => chooseSort(key as SortKey) },
-    ...(donating ? [] : [{ label: "Show", options: FILTERS, value: filter, onChoose: (key: string) => chooseFilter(key as FilterKey) }]),
+    { label: "Sort", options: originalsOnly ? DONATE_SORTS : SORTS, value: shownSort, onChoose: (key: string) => chooseSort(key as SortKey) },
+    ...(originalsOnly ? [] : [{ label: "Show", options: FILTERS, value: filter, onChoose: (key: string) => chooseFilter(key as FilterKey) }]),
   ];
 
   return (
@@ -230,21 +259,27 @@ export function InventoryView(props: InventoryViewProps) {
           buttonClassName="inventory-filter-button icon-filter-button"
           disabled={!hydrated || isEmpty}
           groups={menuGroups}
-          label={donating ? `Sort: ${sortLabel}` : `Sort and filter: ${sortLabel}, ${filterLabel}`}
+          label={originalsOnly ? `Sort: ${sortLabel}` : `Sort and filter: ${sortLabel}, ${filterLabel}`}
           onOpenChange={onMenuOpenChange}
           open={menuOpen}
         />
         <SearchBox
+          count={hydrated && !isEmpty ? sorted.length : undefined}
           disabled={!hydrated || isEmpty}
-          label={donating ? "Search your plants" : "Search plants and artists"}
+          label={originalsOnly ? "Search your plants" : "Search plants and artists"}
           onChange={setSearchText}
           onSubmit={() => runSearch(searchText)}
           value={searchText}
         />
         {/* The way out: home to the garden on the Inventory page; over the
             garden, an arrow back that just closes the picker; choosing a
-            plant to donate, Cancel back to the Nursery. */}
-        {onCancel ? (
+            plant to donate, Cancel back to the Nursery; choosing one to pin,
+            Cancel back to the profile. */}
+        {pinning ? (
+          <button className="inventory-back inventory-cancel" onClick={backToProfile} type="button">
+            CANCEL
+          </button>
+        ) : onCancel ? (
           <button aria-label="Back" className="icon-button" onClick={onCancel} type="button">
             <Image alt="" height={15} src="/figma/plant-new/undo.svg" width={16} />
           </button>
@@ -262,15 +297,24 @@ export function InventoryView(props: InventoryViewProps) {
           <ul className="inventory-grid" style={gridStyle(grid)}>
             {visible.map((plant) => {
               const isSelected = selected?.id === plant.id;
-              const isDonated = donating && donated.has(plant.id);
+              const isDone = isTaken(plant);
               return (
                 // Plants already donated are greyed out and can't be picked;
                 // tapping one flips it to say Donated.
-                <li className={`inventory-cell${isSelected ? " is-selected" : ""}${isDonated ? " is-done" : ""}`} key={plant.id}>
+                <li className={`inventory-cell${isSelected ? " is-selected" : ""}${isDone ? " is-done" : ""}`} key={plant.id}>
                   {isSelected ? (
                     // The picked card turns into its buttons.
-                    <div aria-label={`“${plant.name}”`} className={donating ? "card-actions is-single" : "card-actions"} role="group">
-                      {donating ? (
+                    <div aria-label={`“${plant.name}”`} className={originalsOnly ? "card-actions is-single" : "card-actions"} role="group">
+                      {pinning ? (
+                        <>
+                          <button autoFocus className="card-action card-action-main" onClick={() => pin(plant)} type="button">
+                            Pin
+                          </button>
+                          <button className="card-action card-action-wide" onClick={() => setSelection(null)} type="button">
+                            Cancel
+                          </button>
+                        </>
+                      ) : donating ? (
                         // One button that asks again before it acts: Donate, then Confirm.
                         <>
                           <button
@@ -326,12 +370,12 @@ export function InventoryView(props: InventoryViewProps) {
                     </div>
                   ) : (
                     <button
-                      aria-label={isDonated ? `“${plant.name}”, already donated` : undefined}
+                      aria-label={isDone ? `“${plant.name}”, already ${pinning ? "pinned" : "donated"}` : undefined}
                       className="inventory-card-button"
                       onClick={() => choose(plant)}
                       type="button"
                     >
-                      {isDonated && flipped.has(plant.id) ? <OwnedCard label="Donated" /> : <PlantCard plant={plant} />}
+                      {isDone && flipped.has(plant.id) ? <OwnedCard label={pinning ? "Pinned" : "Donated"} /> : <PlantCard plant={plant} />}
                     </button>
                   )}
                 </li>
@@ -345,7 +389,7 @@ export function InventoryView(props: InventoryViewProps) {
 
       {isEmpty ? (
         <div className="inventory-empty">
-          <p>{donating ? "No plants of your own yet" : "Nothing here"}</p>
+          <p>{originalsOnly ? "No plants of your own yet" : "Nothing here"}</p>
           <Link href="/plant-new">
             Start planting
           </Link>

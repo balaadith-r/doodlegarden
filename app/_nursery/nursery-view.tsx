@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAccount } from "../_account/account";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { NurseryAdminBar } from "../_admin/nursery-admin-bar";
 import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "../_inventory/card-grid";
@@ -43,6 +44,7 @@ export function NurseryView() {
   const hydrated = useHydrated();
   const plants = useInventory();
   const donated = useDonatedPlantIds();
+  const account = useAccount();
   const notice = nurseryNotice.useValue();
   const areaRef = useRef<HTMLDivElement>(null);
   const grid = useCardGrid(areaRef);
@@ -188,13 +190,15 @@ export function NurseryView() {
           open={menuOpen}
         />
         <SearchBox
+          count={hydrated && !isEmpty ? result.total : undefined}
           disabled={!hydrated || isEmpty}
           label="Search plants and artists"
           onChange={setSearchText}
           onSubmit={() => runSearch(searchText)}
           value={searchText}
         />
-        <button className="nursery-donate" disabled={!hydrated || !canDonate} onClick={() => router.push("/nursery/donate")} type="button">
+        {/* Donating needs a signature, so a guest goes to sign up first (the Me page). */}
+        <button className="nursery-donate" disabled={!hydrated || !canDonate} onClick={() => router.push(account ? "/nursery/donate" : "/me")} type="button">
           Donate
         </button>
         <HomeButton />

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { motionReduced } from "./motion";
 
 /**
  * Ink-coloured confetti bursting outwards from a shape's rim: a quick pop,
@@ -63,6 +64,7 @@ export function boxRim(halfWidth: number, halfHeight: number) {
   };
 }
 
+/** Reduce Motion (the Me page's setting, or the device's) means no confetti. */
 export function prefersReducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return motionReduced();
 }

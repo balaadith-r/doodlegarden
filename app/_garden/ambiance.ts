@@ -7,6 +7,7 @@ import { GRID_BOUNDS, tileCenter } from "./geometry";
 import { BeeSystem } from "./bees";
 import { ButterflySystem } from "./butterflies";
 import { LeafSystem, leafSource, type WindSample } from "./leaves";
+import { useMotionReduced } from "../_lib/motion";
 
 /**
  * The garden's ambiance (TODO 11): plants sway, breathe, lean in wind gusts
@@ -78,10 +79,6 @@ function plantState(item: GardenItem, element: HTMLElement, settings: AmbianceSe
   };
 }
 
-function prefersReducedMotion() {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 export function useAmbiance(
   worldRef: React.RefObject<HTMLElement | null>,
   /** The layer the leaves and bees are added to and removed from. */
@@ -94,6 +91,8 @@ export function useAmbiance(
   selectedId: string | null,
 ) {
   const settings = ambianceSettings.useValue();
+  // Reduce Motion (the Me page's setting, or the device's) stops it all.
+  const reduced = useMotionReduced();
   const settingsRef = useRef(settings);
   const plantsRef = useRef(new Map<string, PlantState>());
   const gustsRef = useRef<Gust[]>([]);
@@ -281,25 +280,19 @@ export function useAmbiance(
   }, [active, settings.paused, ensureRunning, scheduleGust]);
 
   useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const apply = () => {
-      reducedRef.current = query.matches;
-      if (query.matches) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = 0;
-        energyRef.current = 0;
-        clearTransforms();
-        leavesSystemRef.current?.clear();
-        beesRef.current?.clear();
-        butterfliesRef.current?.clear();
-      } else if (runningRef.current) {
-        ensureRunning();
-      }
-    };
-    apply();
-    query.addEventListener("change", apply);
-    return () => query.removeEventListener("change", apply);
-  }, [clearTransforms, ensureRunning]);
+    reducedRef.current = reduced;
+    if (reduced) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = 0;
+      energyRef.current = 0;
+      clearTransforms();
+      leavesSystemRef.current?.clear();
+      beesRef.current?.clear();
+      butterfliesRef.current?.clear();
+    } else if (runningRef.current) {
+      ensureRunning();
+    }
+  }, [reduced, clearTransforms, ensureRunning]);
 
   useEffect(
     () =>
@@ -351,7 +344,7 @@ export function useAmbiance(
   const tapped = useCallback(
     (id: string) => {
       const plant = plantsRef.current.get(id);
-      if (!plant || !runningRef.current || reducedRef.current || prefersReducedMotion()) return;
+      if (!plant || !runningRef.current || reducedRef.current) return;
       const s = settingsRef.current;
       // A kick to the spring: it swings out about `wiggle` degrees and wobbles back.
       plant.velocity += (plant.angle > 0 ? -1 : 1) * s.wiggle * 2 * Math.PI * s.stiffness;

@@ -192,9 +192,10 @@ export const SEARCH_DELAY_MS = 300;
 /**
  * The search box from the Figma Nursery toolbar. The page holds the text and
  * runs the search (after SEARCH_DELAY_MS, or straight away on Enter, which
- * also puts the phone keyboard away).
+ * also puts the phone keyboard away). `count`, when given, shows at the right
+ * end: how many plants the page is showing (TODO 61).
  */
-export function SearchBox({ disabled, label, onChange, onSubmit, value }: { disabled: boolean; label: string; onChange: (text: string) => void; onSubmit: () => void; value: string }) {
+export function SearchBox({ count, disabled, label, onChange, onSubmit, value }: { count?: number; disabled: boolean; label: string; onChange: (text: string) => void; onSubmit: () => void; value: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <label className={disabled ? "search-box is-disabled" : "search-box"}>
@@ -217,6 +218,14 @@ export function SearchBox({ disabled, label, onChange, onSubmit, value }: { disa
         type="search"
         value={value}
       />
+      {/* How many plants it's showing: all of them until you search or filter. */}
+      {count === undefined ? null : (
+        <span aria-live="polite" className="search-box-count">
+          <span className="sr-only">Showing </span>
+          {count}
+          <span className="sr-only"> plants</span>
+        </span>
+      )}
     </label>
   );
 }

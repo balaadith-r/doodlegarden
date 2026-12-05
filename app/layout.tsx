@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
-import { Just_Another_Hand } from "next/font/google";
+import { Just_Another_Hand, Katibeh } from "next/font/google";
 import "./globals.css";
 
 const handFont = Just_Another_Hand({
   variable: "--font-hand",
+  weight: "400",
+  subsets: ["latin"],
+});
+
+// Only on the Me page's sign-up screens and for the email in settings.
+const signUpFont = Katibeh({
+  variable: "--font-katibeh",
   weight: "400",
   subsets: ["latin"],
 });
@@ -16,7 +23,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={handFont.variable}>
+    <html lang="en" className={`${handFont.variable} ${signUpFont.variable}`}>
       <body>
         {children}
         {/* Only shown on screens too narrow for the game (see globals.css). */}

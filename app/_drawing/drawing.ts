@@ -33,11 +33,17 @@ export type Tool = "pen" | "eraser";
 /** `points` is flat: [x0, y0, x1, y1, ...], rounded to 0.1 box units. */
 export type Stroke = { tool: Tool; points: number[] };
 
-export function isInsideBox(x: number, y: number) {
-  return x >= 0 && y >= 0 && x <= BOX.width && y <= BOX.height;
+/** A drawing box and the line widths drawn in it: the plant box, or the signature box (app/_account/signature.ts). */
+export type Canvas = { box: { width: number; height: number }; pen: number; eraser: number };
+
+export const PLANT_CANVAS: Canvas = { box: BOX, pen: PEN_WIDTH, eraser: ERASER_WIDTH };
+
+export function isInsideBox(x: number, y: number, box = BOX) {
+  return x >= 0 && y >= 0 && x <= box.width && y <= box.height;
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
  * The part of the line from (x0, y0) to (x1, y1) that lies inside the box, as
@@ -45,16 +51,16 @@ const round = (value: number) => Math.round(value * 10) / 10;
  * (Liang-Barsky clipping). Lets a stroke run exactly to the box edge however
  * far apart two pointer samples are.
  */
-export function clipToBox(x0: number, y0: number, x1: number, y1: number): [number, number] | null {
+export function clipToBox(x0: number, y0: number, x1: number, y1: number, box = BOX): [number, number] | null {
   const dx = x1 - x0;
   const dy = y1 - y0;
   let start = 0;
   let end = 1;
   const edges: [number, number][] = [
     [-dx, x0],
-    [dx, BOX.width - x0],
+    [dx, box.width - x0],
     [-dy, y0],
-    [dy, BOX.height - y0],
+    [dy, box.height - y0],
   ];
   for (const [p, q] of edges) {
     if (p === 0) {
@@ -101,9 +107,11 @@ export function strokePath(points: number[]) {
  * SVG markup for the strokes, without the outer <svg>. Eraser strokes become
  * masks over everything drawn before them, so later pen strokes can draw over
  * an erased area again, exactly as on paper. `idPrefix` keeps mask ids unique
- * when several drawings share a page.
+ * when several drawings share a page. `widths` scales the line widths, for a
+ * drawing shown fitted to its ink (signatures).
  */
-export function strokesMarkup(strokes: Stroke[], idPrefix: string) {
+export function strokesMarkup(strokes: Stroke[], idPrefix: string, canvas = PLANT_CANVAS, widths = 1) {
+  const { box } = canvas;
   let defs = "";
   let body = "";
 
@@ -117,14 +125,14 @@ export function strokesMarkup(strokes: Stroke[], idPrefix: string) {
     if (!body) return; // Nothing to erase yet.
     const id = `${idPrefix}e${index}`;
     defs +=
-      `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${BOX.width}" height="${BOX.height}">` +
-      `<rect width="${BOX.width}" height="${BOX.height}" fill="#fff"/>` +
-      `<path d="${d}" fill="none" stroke="#000" stroke-width="${ERASER_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${box.width}" height="${box.height}">` +
+      `<rect width="${box.width}" height="${box.height}" fill="#fff"/>` +
+      `<path d="${d}" fill="none" stroke="#000" stroke-width="${round3(canvas.eraser * widths)}" stroke-linecap="round" stroke-linejoin="round"/>` +
       `</mask>`;
     body = `<g mask="url(#${id})">${body}</g>`;
   });
 
-  const style = `fill="none" stroke="${INK}" stroke-width="${PEN_WIDTH}" stroke-linecap="round" stroke-linejoin="round"`;
+  const style = `fill="none" stroke="${INK}" stroke-width="${round3(canvas.pen * widths)}" stroke-linecap="round" stroke-linejoin="round"`;
   return `${defs ? `<defs>${defs}</defs>` : ""}<g ${style}>${body}</g>`;
 }
 
@@ -193,7 +201,8 @@ export const FULL_BOX: Bounds = { x: 0, y: 0, width: BOX.width, height: BOX.heig
  * Each curve stays inside its points (they are its control points), so the
  * points alone are enough.
  */
-export function inkBounds(strokes: Stroke[]): Bounds {
+export function inkBounds(strokes: Stroke[], canvas = PLANT_CANVAS): Bounds {
+  const { box } = canvas;
   let left = Infinity;
   let top = Infinity;
   let right = -Infinity;
@@ -207,12 +216,12 @@ export function inkBounds(strokes: Stroke[]): Bounds {
       bottom = Math.max(bottom, stroke.points[i + 1]);
     }
   }
-  if (left === Infinity) return FULL_BOX;
+  if (left === Infinity) return { x: 0, y: 0, width: box.width, height: box.height };
 
-  const pad = PEN_WIDTH / 2;
+  const pad = canvas.pen / 2;
   left = Math.max(0, left - pad);
   top = Math.max(0, top - pad);
-  right = Math.min(BOX.width, right + pad);
-  bottom = Math.min(BOX.height, bottom + pad);
+  right = Math.min(box.width, right + pad);
+  bottom = Math.min(box.height, bottom + pad);
   return { x: round(left), y: round(top), width: round(right - left), height: round(bottom - top) };
 }

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { useOwnSignatureUrl } from "../_account/account";
 import { BOX, type Bounds } from "../_drawing/drawing";
 import { plantImageUrl, svgDataUrl, type InventoryPlant } from "./inventory";
 import { RARITY_LABELS } from "../_rarity/rarity";
@@ -36,8 +37,14 @@ export type CardPlant = Pick<InventoryPlant, "name" | "svg" | "bounds" | "rarity
  * signature. Built from spans so it can sit inside a button. The player's own
  * plants say `ownLabel` where other artists' say their name: "Original" in
  * the Inventory, "You" in the Nursery.
+ *
+ * The player's own plants show their signature as it is now (from the Me
+ * page), so changing it updates every plant they made; it's only there while
+ * signed in. Other artists' plants carry the signature they came with.
  */
 export function PlantCard({ ownLabel = "Original", plant }: { ownLabel?: string; plant: CardPlant }) {
+  const ownSignature = useOwnSignatureUrl();
+  const signature = plant.artist === null ? ownSignature : plant.signature ? svgDataUrl(plant.signature) : null;
   return (
     <span className="plant-card">
       <span className="plant-card-frame">
@@ -51,11 +58,11 @@ export function PlantCard({ ownLabel = "Original", plant }: { ownLabel?: string;
           Rarity: <span className={`rarity-mark rarity-${plant.rarity}`}>{RARITY_LABELS[plant.rarity]}</span>
         </span>
         <span className="plant-card-artist">{plant.artist ?? ownLabel}</span>
-        {/* Reserved for the artist's signature from their account settings. */}
+        {/* The artist's signature, fitted to the slot (the red box in the designs, never drawn). */}
         <span className="plant-card-signature">
-          {plant.signature ? (
+          {signature ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img alt={`${plant.artist ?? "Your"} signature`} src={svgDataUrl(plant.signature)} />
+            <img alt={plant.artist ? `${plant.artist}'s signature` : "Your signature"} draggable={false} src={signature} />
           ) : null}
         </span>
       </span>
@@ -72,5 +79,29 @@ export function OwnedCard({ label }: { label: string }) {
     <div className="plant-card owned-card">
       <span>{label}</span>
     </div>
+  );
+}
+
+// The pinned card's drawing frame, in its own card units (see .pinned-card).
+const PIN_FRAME = { width: 105.3, height: 96 };
+const PIN_FIT = { width: PIN_FRAME.width * 0.9, height: PIN_FRAME.height * 0.8 };
+
+/**
+ * A plant pinned on the profile (the Me page): a narrower card with just the
+ * drawing, name and rarity. Its text is the same size as a full card's, as in
+ * the design's side-by-side comparison.
+ */
+export function PinnedCard({ plant }: { plant: CardPlant }) {
+  return (
+    <span className="plant-card pinned-card">
+      <span className="plant-card-frame">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img alt="" className="plant-card-art" draggable={false} src={plantImageUrl(plant)} style={inkFraming(plant.bounds, PIN_FRAME, PIN_FIT)} />
+      </span>
+      <span className="plant-card-name">“{plant.name}”</span>
+      <span className="pinned-card-rarity">
+        Rarity: <span className={`rarity-mark rarity-${plant.rarity}`}>{RARITY_LABELS[plant.rarity]}</span>
+      </span>
+    </span>
   );
 }

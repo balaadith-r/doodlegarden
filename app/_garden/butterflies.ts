@@ -415,8 +415,11 @@ export class ButterflySystem {
           butterfly.heading += turn * Math.min(1, dt * 6);
         }
         // Wing beats: quick, with the odd glide where the wings stay open.
-        // In a gust it works harder to hold steady: faster beats, no gliding.
-        butterfly.effort += (Math.min(1, Math.abs(gust)) - butterfly.effort) * Math.min(1, dt * 3);
+        // Flying into a gust it works harder: faster beats, no gliding. Going
+        // with the gust (or across it) it just gets carried, so no extra
+        // effort; `into` is how much of its flight points against the wind.
+        const into = Math.max(0, -Math.sign(gust) * butterfly.vx) / (Math.hypot(butterfly.vx, butterfly.vy) || 1);
+        butterfly.effort += (Math.min(1, Math.abs(gust)) * into - butterfly.effort) * Math.min(1, dt * 3);
         const glide = butterfly.effort < 0.2 && Math.sin(now * 0.7 + butterfly.wander) > 0.85 ? 0.25 : 1;
         butterfly.flap += 2 * Math.PI * s.butterflyFlap * glide * (1 + s.butterflyGustFlap * butterfly.effort) * dt;
         const lift = 0.5 - 0.5 * Math.cos(butterfly.flap);
