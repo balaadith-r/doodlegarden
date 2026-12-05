@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
 import { addPlant, svgDataUrl } from "../_inventory/inventory";
 import { rarityEngine } from "../_rarity/engine";
+import { packStrokes } from "./packed";
 import { pendingReveal } from "../_rarity/pending-reveal";
 import { diamondPoints, gridToWorld, TILE_HALF_HEIGHT } from "../_garden/geometry";
 import { ANCHOR, BOX, DRAWING_TO_WORLD, drawingToSvg, hasInk, INK, inkBounds, PEN_WIDTH, strokePath, strokesMarkup, type Stroke, type Tool } from "./drawing";
@@ -160,7 +161,8 @@ export function PlantCreator() {
     if (!canCreate) return;
     setCreating(true);
     try {
-      const drawing = { name: name.trim(), svg: drawingToSvg(strokes), bounds: inkBounds(strokes) };
+      // Saved as packed strokes; the SVG is rebuilt from them exactly.
+      const drawing = { name: name.trim(), drawing: packStrokes(strokes), bounds: inkBounds(strokes) };
       const { rarity } = await rarityEngine.roll(drawing);
       const plant = addPlant({ ...drawing, rarity });
       reset();

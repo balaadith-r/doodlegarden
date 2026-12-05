@@ -85,6 +85,12 @@ export function InventoryView(props: InventoryViewProps) {
   const account = useAccount();
   const donating = props.mode === "donate";
   const pinning = props.mode === "pin";
+  // Donating and pinning need an account: a guest who lands here (by link or
+  // after signing out) goes to sign up / log in instead.
+  const needsAccount = donating || pinning;
+  useEffect(() => {
+    if (hydrated && needsAccount && !account) router.replace("/me");
+  }, [hydrated, needsAccount, account, router]);
   // Only your own drawings can be donated or pinned, so bought plants aren't offered.
   const originalsOnly = donating || pinning;
   const plants = useMemo(() => (originalsOnly ? allPlants.filter((plant) => plant.artist === null) : allPlants), [allPlants, originalsOnly]);

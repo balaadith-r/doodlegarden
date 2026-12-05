@@ -1,4 +1,5 @@
 import { strokesMarkup, type Canvas, type Stroke } from "../_drawing/drawing";
+import { isSvg, packStrokes, unpackStrokes } from "../_drawing/packed";
 
 /**
  * The signature box. Same shape as the Sign slot on a card (57.81 by 37.42
@@ -66,8 +67,27 @@ export function signatureUrl(strokes: Stroke[]) {
   return url;
 }
 
-/** Reads stored strokes, dropping anything malformed. */
+const storedUrls = new Map<string, string>();
+
+/**
+ * The image of a signature as carried by a plant or listing: packed strokes,
+ * or an SVG saved before packing.
+ */
+export function storedSignatureUrl(signature: string) {
+  let url = storedUrls.get(signature);
+  if (!url) {
+    url = isSvg(signature) ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(signature)}` : signatureUrl(unpackStrokes(signature) ?? []);
+    storedUrls.set(signature, url);
+  }
+  return url;
+}
+
+/** A signature's strokes as stored: packed, like plant drawings. */
+export const storeStrokes = packStrokes;
+
+/** Reads stored strokes (packed, or a list from before packing), dropping anything malformed. */
 export function parseStrokes(stored: unknown): Stroke[] {
+  if (typeof stored === "string") return unpackStrokes(stored) ?? [];
   if (!Array.isArray(stored)) return [];
   const strokes: Stroke[] = [];
   for (const entry of stored) {

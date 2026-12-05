@@ -10,8 +10,8 @@ export type RarityOdds = Record<Rarity, number>;
 /** Everything the engine is told about the plant being created. */
 export type RarityRollInput = {
   name: string;
-  /** The drawing as a standalone SVG document. */
-  svg: string;
+  /** The drawing's strokes, packed (app/_drawing/packed.ts: unpackStrokes reads them). */
+  drawing: string;
   /** Where the ink is inside the drawing box. */
   bounds: Bounds;
 };

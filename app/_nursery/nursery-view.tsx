@@ -154,7 +154,18 @@ export function NurseryView() {
     else setSelection({ id: card.id, confirming: false });
   }
 
+  // Plants in the Nursery belong to players, so adding one needs an account:
+  // a guest goes to sign up / log in (the Me page) instead of confirming.
+  function addPlant(card: NurseryCard) {
+    if (!account) router.push("/me");
+    else setSelection({ id: card.id, confirming: true });
+  }
+
   async function add(card: NurseryCard) {
+    if (!account) {
+      router.push("/me");
+      return;
+    }
     setBusy(true);
     let kind: "added" | "failed" = "added";
     try {
@@ -223,7 +234,7 @@ export function NurseryView() {
                         className="card-action card-action-main"
                         disabled={busy}
                         key={selected.confirming ? "confirm" : "add"}
-                        onClick={() => (selected.confirming ? add(card) : setSelection({ id: card.id, confirming: true }))}
+                        onClick={() => (selected.confirming ? add(card) : addPlant(card))}
                         type="button"
                       >
                         {selected.confirming ? "Confirm" : "Add Plant"}

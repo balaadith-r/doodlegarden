@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { FULL_BOX, type Bounds } from "../_drawing/drawing";
-import { addCopiedPlant, isBounds, newId, readInventory, useInventory, type InventoryPlant } from "../_inventory/inventory";
+import { addCopiedPlant, isBounds, newId, readDrawing, readInventory, useInventory, type InventoryPlant } from "../_inventory/inventory";
 import { createMemoryValue, createStoredJson } from "../_lib/stores";
 import { isRarity, rarityRank, type Rarity } from "../_rarity/rarity";
 import type { ConfettiPiece } from "../_lib/confetti";
@@ -19,8 +19,8 @@ import type { ConfettiPiece } from "../_lib/confetti";
 export type NurseryListing = {
   id: string;
   name: string;
-  /** Standalone SVG document, in drawing box units. */
-  svg: string;
+  /** The drawing's strokes, packed (app/_drawing/packed.ts). */
+  drawing: string;
   bounds: Bounds;
   rarity: Rarity;
   /** Who drew it: null for the player's own donations, the artist's username otherwise. */
@@ -36,12 +36,13 @@ function parseListings(stored: unknown): NurseryListing[] {
   const listings: NurseryListing[] = [];
   for (const entry of stored) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { id, name, svg, bounds, rarity, artist, signature, sourcePlantId, donatedAt } = entry;
-    if (typeof id !== "string" || typeof name !== "string" || typeof svg !== "string") continue;
+    const { id, name, bounds, rarity, artist, signature, sourcePlantId, donatedAt } = entry;
+    const drawing = readDrawing(entry);
+    if (typeof id !== "string" || typeof name !== "string" || drawing === null) continue;
     listings.push({
       id,
       name,
-      svg,
+      drawing,
       bounds: isBounds(bounds) ? bounds : FULL_BOX,
       rarity: isRarity(rarity) ? rarity : "common",
       artist: typeof artist === "string" ? artist : null,
@@ -139,7 +140,7 @@ export async function donatePlant(plant: InventoryPlant): Promise<NurseryListing
   const listing: NurseryListing = {
     id: newId(),
     name: plant.name,
-    svg: plant.svg,
+    drawing: plant.drawing,
     bounds: plant.bounds,
     rarity: plant.rarity,
     artist: null,
@@ -159,7 +160,7 @@ export async function addFromNursery(listing: NurseryListing): Promise<Inventory
   if (existing) return existing;
   return addCopiedPlant({
     name: listing.name,
-    svg: listing.svg,
+    drawing: listing.drawing,
     bounds: listing.bounds,
     rarity: listing.rarity,
     signature: listing.signature,

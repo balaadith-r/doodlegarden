@@ -1,5 +1,6 @@
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { ANCHOR, BOX, DRAWING_TO_WORLD, FULL_BOX, perchPoints, type Bounds } from "../_drawing/drawing";
+import { drawingSvg, upgradeSvgDrawing } from "../_drawing/packed";
 import type { PlantArt } from "../_garden/garden-data";
 import { removeFromGarden } from "../_garden/layout";
 import { createStoredJson } from "../_lib/stores";
@@ -16,14 +17,14 @@ import { isRarity, type Rarity } from "../_rarity/rarity";
 export type InventoryPlant = {
   id: string;
   name: string;
-  /** Standalone SVG document, in drawing box units. */
-  svg: string;
+  /** The drawing's strokes, packed (app/_drawing/packed.ts). The SVG is rebuilt from it to show the plant. */
+  drawing: string;
   /** Where the ink is inside the drawing box, so cards can frame it. */
   bounds: Bounds;
   rarity: Rarity;
   /** Who drew it: null for the player's own plants, the artist's username for bought ones. */
   artist: string | null;
-  /** The artist's signature as an SVG document, once accounts have one. */
+  /** The artist's signature, packed like the drawing (or an SVG from before packing). */
   signature?: string;
   /** For a copy added from the Nursery: the listing it came from. */
   listingId?: string;
@@ -42,12 +43,13 @@ function parsePlants(stored: unknown): InventoryPlant[] {
   const plants: InventoryPlant[] = [];
   for (const entry of stored) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { id, name, svg, createdAt, bounds, rarity, artist, signature, listingId } = entry;
-    if (typeof id !== "string" || typeof name !== "string" || typeof svg !== "string") continue;
+    const { id, name, createdAt, bounds, rarity, artist, signature, listingId } = entry;
+    const drawing = readDrawing(entry);
+    if (typeof id !== "string" || typeof name !== "string" || drawing === null) continue;
     plants.push({
       id,
       name,
-      svg,
+      drawing,
       bounds: isBounds(bounds) ? bounds : FULL_BOX,
       rarity: isRarity(rarity) ? rarity : "common",
       artist: typeof artist === "string" ? artist : null,
@@ -57,6 +59,17 @@ function parsePlants(stored: unknown): InventoryPlant[] {
     });
   }
   return plants;
+}
+
+/**
+ * A stored plant's drawing: packed strokes, or, for plants saved before
+ * packing, their SVG, converted to strokes when that's exact (it is for every
+ * drawing this app made). Shared with the Nursery's listings.
+ */
+export function readDrawing(entry: { drawing?: unknown; svg?: unknown }): string | null {
+  if (typeof entry.drawing === "string") return entry.drawing;
+  if (typeof entry.svg === "string") return upgradeSvgDrawing(entry.svg);
+  return null;
 }
 
 const inventory = createStoredJson<InventoryPlant[]>("garden:inventory", [], parsePlants);
@@ -70,7 +83,7 @@ export function newId() {
   return typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 }
 
-export function addPlant(plant: Pick<InventoryPlant, "name" | "svg" | "bounds" | "rarity">): InventoryPlant {
+export function addPlant(plant: Pick<InventoryPlant, "name" | "drawing" | "bounds" | "rarity">): InventoryPlant {
   const created: InventoryPlant = { ...plant, id: newId(), artist: null, createdAt: Date.now() };
   inventory.update((current) => [...current, created]);
   return created;
@@ -80,7 +93,7 @@ export function addPlant(plant: Pick<InventoryPlant, "name" | "svg" | "bounds" |
  * A copy of another artist's plant, added from the Nursery. It keeps their
  * name on it (it is never "Original"), and remembers the listing it came from.
  */
-export function addCopiedPlant(plant: Pick<InventoryPlant, "name" | "svg" | "bounds" | "rarity" | "signature"> & { artist: string; listingId: string }): InventoryPlant {
+export function addCopiedPlant(plant: Pick<InventoryPlant, "name" | "drawing" | "bounds" | "rarity" | "signature"> & { artist: string; listingId: string }): InventoryPlant {
   const created: InventoryPlant = { ...plant, id: newId(), createdAt: Date.now() };
   inventory.update((current) => [...current, created]);
   return created;
@@ -107,19 +120,24 @@ export function svgDataUrl(svg: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-// Stored plants keep their identity until the data changes, so one encoding
-// per plant is enough, however many cards and sprites show it.
-const imageUrls = new WeakMap<{ svg: string }, string>();
+// Each drawing is unpacked and turned into an image once, however many cards
+// and sprites show it, and however often the saved list is re-read.
+const rendered = new Map<string, { url: string; perches: { x: number; y: number }[] }>();
 const arts = new WeakMap<InventoryPlant, PlantArt>();
 
-/** Works for any stored drawing: inventory plants and Nursery listings alike. */
-export function plantImageUrl(plant: { svg: string }) {
-  let url = imageUrls.get(plant);
-  if (!url) {
-    url = svgDataUrl(plant.svg);
-    imageUrls.set(plant, url);
+function render(drawing: string) {
+  let result = rendered.get(drawing);
+  if (!result) {
+    const svg = drawingSvg(drawing);
+    result = { url: svgDataUrl(svg), perches: perchPoints(svg).map(({ x, y }) => ({ x: x / BOX.width, y: y / BOX.height })) };
+    rendered.set(drawing, result);
   }
-  return url;
+  return result;
+}
+
+/** Works for any stored drawing: inventory plants and Nursery listings alike. */
+export function plantImageUrl(plant: { drawing: string }) {
+  return render(plant.drawing).url;
 }
 
 /** How a drawn plant is shown in the garden. */
@@ -138,7 +156,7 @@ export function inventoryArt(plant: InventoryPlant): PlantArt {
         width: plant.bounds.width / BOX.width,
         height: plant.bounds.height / BOX.height,
       },
-      perches: perchPoints(plant.svg).map(({ x, y }) => ({ x: x / BOX.width, y: y / BOX.height })),
+      perches: render(plant.drawing).perches,
     };
     arts.set(plant, art);
   }

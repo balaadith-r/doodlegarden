@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { Stroke } from "../_drawing/drawing";
 import { createMemoryValue, createStoredJson } from "../_lib/stores";
 import { adminNursery } from "../_nursery/nursery";
-import { parseStrokes, signatureUrl } from "./signature";
+import { parseStrokes, signatureUrl, storeStrokes } from "./signature";
 
 /**
  * The player's account, for the Me page.
@@ -56,7 +56,10 @@ function parseAccount(stored: unknown): AccountState {
   };
 }
 
-const store = createStoredJson<AccountState>("me:account", { account: null, signedIn: false }, parseAccount);
+// The signature is stored packed, like plant drawings.
+const store = createStoredJson<AccountState>("me:account", { account: null, signedIn: false }, parseAccount, (state) =>
+  state.account ? { ...state, account: { ...state.account, signature: storeStrokes(state.account.signature) } } : state,
+);
 
 function pretendServer() {
   return new Promise((resolve) => window.setTimeout(resolve, PRETEND_SERVER_MS));

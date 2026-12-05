@@ -29,7 +29,7 @@ export function RevealAdminBar({ plant, onReroll }: { plant: InventoryPlant; onR
       onReroll(landOn, spot);
       return;
     }
-    const { rarity } = await rarityEngine.roll({ name: plant.name, svg: plant.svg, bounds: plant.bounds });
+    const { rarity } = await rarityEngine.roll({ name: plant.name, drawing: plant.drawing, bounds: plant.bounds });
     onReroll(rarity, spot);
   }
 

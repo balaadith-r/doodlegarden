@@ -8,14 +8,18 @@ import { useSyncExternalStore } from "react";
  * does not survive a reload.
  *
  * `parse` receives whatever JSON was stored and must return a valid value, so
- * data saved by an older version of the app is upgraded as it is read.
+ * data saved by an older version of the app is upgraded as it is read; the
+ * first read on each page load saves the upgraded form back. `serialize`
+ * turns the value into what's stored, when that differs from what's used
+ * (signature strokes are stored packed).
  */
-export function createStoredJson<T>(key: string, empty: T, parse: (stored: unknown) => T) {
+export function createStoredJson<T>(key: string, empty: T, parse: (stored: unknown) => T, serialize: (value: T) => unknown = (value) => value) {
   const listeners = new Set<() => void>();
   let memory = empty;
   let storageWorks = true;
   // useSyncExternalStore needs the very same value back while nothing changed.
   let cache: { raw: string | null; value: T } = { raw: null, value: empty };
+  let upgradeChecked = false;
 
   function get(): T {
     if (!storageWorks) return memory;
@@ -32,8 +36,22 @@ export function createStoredJson<T>(key: string, empty: T, parse: (stored: unkno
         value = parse(JSON.parse(raw));
       } catch {
         // Unreadable data: start empty rather than crash the page.
+        upgradeChecked = true;
       }
       cache = { raw, value };
+      if (!upgradeChecked) {
+        upgradeChecked = true;
+        // Saved by an older version: store the upgraded form, once.
+        try {
+          const upgraded = JSON.stringify(serialize(value));
+          if (upgraded !== raw) {
+            window.localStorage.setItem(key, upgraded);
+            cache = { raw: upgraded, value };
+          }
+        } catch {
+          // Still works from the old copy; it upgrades again next time.
+        }
+      }
     }
     return cache.value;
   }
@@ -41,7 +59,7 @@ export function createStoredJson<T>(key: string, empty: T, parse: (stored: unkno
   function set(value: T) {
     memory = value;
     try {
-      const raw = JSON.stringify(value);
+      const raw = JSON.stringify(serialize(value));
       window.localStorage.setItem(key, raw);
       cache = { raw, value };
     } catch {

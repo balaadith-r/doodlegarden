@@ -136,7 +136,7 @@ export function strokesMarkup(strokes: Stroke[], idPrefix: string, canvas = PLAN
   return `${defs ? `<defs>${defs}</defs>` : ""}<g ${style}>${body}</g>`;
 }
 
-/** A standalone SVG document of the drawing, the format saved to the inventory. */
+/** A standalone SVG document of the drawing. Plants are saved as packed strokes (packed.ts) and shown through this. */
 export function drawingToSvg(strokes: Stroke[]) {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${BOX.width}" height="${BOX.height}" viewBox="0 0 ${BOX.width} ${BOX.height}">` +
@@ -149,7 +149,7 @@ export function drawingToSvg(strokes: Stroke[]) {
  * Spots a butterfly can land on, in box units: the tips of a drawing's
  * branches that point up (a pen stroke's highest points, end points
  * included), highest first, at most `limit`, all in the top half of the ink.
- * Read from the saved SVG, so it works for every plant, old or new. Erased
+ * Read from the drawing's SVG, so it works for every plant, old or new. Erased
  * strokes are skipped; a tip a later eraser cut away can still be picked,
  * which is rare enough not to matter.
  */

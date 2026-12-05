@@ -1,6 +1,7 @@
 "use client";
 
-import { drawingToSvg, inkBounds, BOX, ANCHOR, type Stroke } from "../_drawing/drawing";
+import { inkBounds, BOX, ANCHOR, type Stroke } from "../_drawing/drawing";
+import { packStrokes } from "../_drawing/packed";
 import { newId, readInventory } from "../_inventory/inventory";
 import { adminNursery, type NurseryListing } from "../_nursery/nursery";
 import { RARITIES } from "../_rarity/rarity";
@@ -82,7 +83,7 @@ function addFakeListings(count: number) {
     return {
       id: newId(),
       name: pick(NAMES),
-      svg: reuse ? reuse.svg : drawingToSvg(strokes!),
+      drawing: reuse ? reuse.drawing : packStrokes(strokes!),
       bounds: reuse ? reuse.bounds : inkBounds(strokes!),
       rarity: pick(RARITIES),
       artist: pick(ARTISTS),

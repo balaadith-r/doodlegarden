@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import { useOwnSignatureUrl } from "../_account/account";
+import { storedSignatureUrl } from "../_account/signature";
 import { BOX, type Bounds } from "../_drawing/drawing";
-import { plantImageUrl, svgDataUrl, type InventoryPlant } from "./inventory";
+import { plantImageUrl, type InventoryPlant } from "./inventory";
 import { RARITY_LABELS } from "../_rarity/rarity";
 
 // The drawing frame on a card, in Figma pixels. The ink is fitted into the
@@ -30,7 +31,7 @@ export function inkFraming(bounds: Bounds, frame: Size, fit: Size = frame): CSSP
 }
 
 /** What a card needs: an inventory plant or a Nursery listing. */
-export type CardPlant = Pick<InventoryPlant, "name" | "svg" | "bounds" | "rarity" | "artist" | "signature">;
+export type CardPlant = Pick<InventoryPlant, "name" | "drawing" | "bounds" | "rarity" | "artist" | "signature">;
 
 /**
  * One plant as a card: drawing, name, rarity, who drew it and their
@@ -44,7 +45,7 @@ export type CardPlant = Pick<InventoryPlant, "name" | "svg" | "bounds" | "rarity
  */
 export function PlantCard({ ownLabel = "Original", plant }: { ownLabel?: string; plant: CardPlant }) {
   const ownSignature = useOwnSignatureUrl();
-  const signature = plant.artist === null ? ownSignature : plant.signature ? svgDataUrl(plant.signature) : null;
+  const signature = plant.artist === null ? ownSignature : plant.signature ? storedSignatureUrl(plant.signature) : null;
   return (
     <span className="plant-card">
       <span className="plant-card-frame">
