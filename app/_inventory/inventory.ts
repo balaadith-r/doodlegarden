@@ -22,6 +22,8 @@ export type InventoryPlant = {
   /** Where the ink is inside the drawing box, so cards can frame it. */
   bounds: Bounds;
   rarity: Rarity;
+  /** Rolled with a lucky pick: the three pointers' tiers, in the order they went off (`rarity` is the best). */
+  luckyRolls?: Rarity[];
   /** Who drew it: null for the player's own plants, the artist's username for bought ones. */
   artist: string | null;
   /** The artist's signature, packed like the drawing (or an SVG from before packing). */
@@ -43,7 +45,7 @@ function parsePlants(stored: unknown): InventoryPlant[] {
   const plants: InventoryPlant[] = [];
   for (const entry of stored) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { id, name, createdAt, bounds, rarity, artist, signature, listingId } = entry;
+    const { id, name, createdAt, bounds, rarity, luckyRolls, artist, signature, listingId } = entry;
     const drawing = readDrawing(entry);
     if (typeof id !== "string" || typeof name !== "string" || drawing === null) continue;
     plants.push({
@@ -52,6 +54,7 @@ function parsePlants(stored: unknown): InventoryPlant[] {
       drawing,
       bounds: isBounds(bounds) ? bounds : FULL_BOX,
       rarity: isRarity(rarity) ? rarity : "common",
+      ...(Array.isArray(luckyRolls) && luckyRolls.length > 0 && luckyRolls.every(isRarity) ? { luckyRolls } : {}),
       artist: typeof artist === "string" ? artist : null,
       ...(typeof signature === "string" ? { signature } : {}),
       ...(typeof listingId === "string" ? { listingId } : {}),
@@ -83,8 +86,8 @@ export function newId() {
   return typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 }
 
-export function addPlant(plant: Pick<InventoryPlant, "name" | "drawing" | "bounds" | "rarity">): InventoryPlant {
-  const created: InventoryPlant = { ...plant, id: newId(), artist: null, createdAt: Date.now() };
+export function addPlant(plant: Pick<InventoryPlant, "id" | "name" | "drawing" | "bounds" | "rarity">): InventoryPlant {
+  const created: InventoryPlant = { ...plant, artist: null, createdAt: Date.now() };
   inventory.update((current) => [...current, created]);
   return created;
 }
@@ -97,6 +100,14 @@ export function addCopiedPlant(plant: Pick<InventoryPlant, "name" | "drawing" | 
   const created: InventoryPlant = { ...plant, id: newId(), createdAt: Date.now() };
   inventory.update((current) => [...current, created]);
   return created;
+}
+
+/**
+ * A lucky pick used on a new plant's reveal: its rarity becomes the best of
+ * the three rolls. Part of the pretend server (the engine calls it).
+ */
+export function setRolledRarity(plantId: string, rarity: Rarity, luckyRolls: Rarity[]) {
+  inventory.update((current) => current.map((plant) => (plant.id === plantId ? { ...plant, rarity, luckyRolls } : plant)));
 }
 
 /**

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { FULL_BOX, type Bounds } from "../_drawing/drawing";
 import { addCopiedPlant, isBounds, newId, readDrawing, readInventory, useInventory, type InventoryPlant } from "../_inventory/inventory";
+import { limitLeft, spendLimit } from "../_lib/daily-limits";
 import { createMemoryValue, createStoredJson } from "../_lib/stores";
 import { isRarity, rarityRank, type Rarity } from "../_rarity/rarity";
 import type { ConfettiPiece } from "../_lib/confetti";
@@ -131,12 +132,22 @@ export function useDonatedPlantIds() {
   return useMemo(() => new Set(listings.flatMap((listing) => (listing.sourcePlantId ? [listing.sourcePlantId] : []))), [listings]);
 }
 
+/** Donating failed because today's donations (DAILY_LIMITS) are used up. */
+export class DonationLimitError extends Error {
+  constructor() {
+    super("No donations left today.");
+  }
+}
+
 /** Puts one of the player's own drawings in the Nursery. They keep the plant. */
 export async function donatePlant(plant: InventoryPlant): Promise<NurseryListing> {
   await pretendServer();
   if (plant.artist !== null) throw new Error("Only your own drawings can be donated.");
   const existing = nursery.get().find((listing) => listing.sourcePlantId === plant.id);
   if (existing) return existing;
+  // A few donations a day (DAILY_LIMITS), so farmed plants can't flood the Nursery.
+  if (limitLeft("donations").left <= 0) throw new DonationLimitError();
+  spendLimit("donations");
   const listing: NurseryListing = {
     id: newId(),
     name: plant.name,
@@ -175,7 +186,8 @@ export async function addFromNursery(listing: NurseryListing): Promise<Inventory
  */
 export type NurseryNotice = {
   id: number;
-  kind: "added" | "donated" | "failed";
+  /** limit: today's donations are used up (no plant named). */
+  kind: "added" | "donated" | "failed" | "limit";
   name: string;
   /** Made when the notice is, so it bursts as the pop-up appears; null with reduced motion. */
   confetti: ConfettiPiece[] | null;

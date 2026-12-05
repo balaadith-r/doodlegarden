@@ -190,6 +190,29 @@ export function hasInk(strokes: Stroke[]) {
   return strokes.some((stroke) => stroke.tool === "pen");
 }
 
+/**
+ * The least a drawing needs before it can be created, so dots and tiny
+ * scribbles can't be spammed for rolls. Box units (the box is about 244 by
+ * 222). Tweak and test:
+ * - length: pen line drawn, all strokes added up.
+ * - size: how far the ink spreads, across or down, whichever is more.
+ * The server checks the same with the backend (TODO 16).
+ */
+export const MIN_DRAWING = { length: 60, size: 25 };
+
+export function isBigEnough(strokes: Stroke[]) {
+  let length = 0;
+  for (const stroke of strokes) {
+    if (stroke.tool !== "pen") continue;
+    for (let i = 2; i < stroke.points.length; i += 2) {
+      length += Math.hypot(stroke.points[i] - stroke.points[i - 2], stroke.points[i + 1] - stroke.points[i - 1]);
+    }
+  }
+  if (length < MIN_DRAWING.length) return false;
+  const bounds = inkBounds(strokes);
+  return Math.max(bounds.width, bounds.height) - PEN_WIDTH >= MIN_DRAWING.size;
+}
+
 /** A rectangle in box units. */
 export type Bounds = { x: number; y: number; width: number; height: number };
 

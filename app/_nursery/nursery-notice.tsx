@@ -3,6 +3,7 @@
 import { useEffect, type CSSProperties } from "react";
 import { boxRim, burstConfetti, prefersReducedMotion } from "../_lib/confetti";
 import { CELEBRATION } from "../_rarity/rarity-reveal";
+import { DAILY_LIMITS } from "../_lib/daily-limits";
 import type { NurseryNotice } from "./nursery";
 
 // Half the pop-up's size in Figma pixels (288 by 196): the confetti starts on its edges.
@@ -27,6 +28,7 @@ const MESSAGES: Record<NurseryNotice["kind"], string> = {
   added: "Added to your Inventory",
   donated: "Donated to the Nursery",
   failed: "Couldn't do that, try again",
+  limit: `Daily Donate limit of ${DAILY_LIMITS.donations} reached`,
 };
 
 /**
@@ -47,10 +49,18 @@ export function NurseryNoticePopup({ notice, onClose }: { notice: NurseryNotice;
 
   return (
     <div className="nursery-notice-layer" style={timing}>
-      <div aria-describedby="nursery-notice-message" aria-labelledby="nursery-notice-name" aria-modal="true" className="nursery-notice" role="alertdialog">
-        <p className="nursery-notice-name" id="nursery-notice-name">
-          “{notice.name}”
-        </p>
+      <div
+        aria-describedby="nursery-notice-message"
+        aria-labelledby={notice.name ? "nursery-notice-name" : "nursery-notice-message"}
+        aria-modal="true"
+        className={notice.kind === "limit" ? "nursery-notice is-limit" : "nursery-notice"}
+        role="alertdialog"
+      >
+        {notice.name ? (
+          <p className="nursery-notice-name" id="nursery-notice-name">
+            “{notice.name}”
+          </p>
+        ) : null}
         <p className="nursery-notice-message" id="nursery-notice-message">
           {MESSAGES[notice.kind]}
         </p>

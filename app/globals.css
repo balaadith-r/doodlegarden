@@ -154,6 +154,8 @@ button { font: inherit; }
 /* Solid rather than faded, so the flower behind it does not show through. */
 .creator-create:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); border-color: color-mix(in srgb, var(--ink) 40%, var(--paper)); opacity: 1; }
 .creator-flower { left: 224.17px; pointer-events: none; position: absolute; top: -44.17px; z-index: 0; }
+/* Why Create is greyed (too small, or the daily limit), centred under it, over the flower's stem. */
+.creator-note { font-size: 28px; left: calc(100% - 64.23px); line-height: 1; margin: 0; pointer-events: none; position: absolute; top: 52px; translate: -50% 0; white-space: nowrap; z-index: 1; }
 /* Mobile: the header holds a single row of buttons. The row never wraps;
    instead the nav shrinks its type until the whole composition fits the
    viewport width.
@@ -359,6 +361,9 @@ button { font: inherit; }
 .nursery-notice-layer { align-items: center; display: flex; inset: 0; justify-content: center; padding: 0 16px 28px; position: absolute; z-index: 6; }
 .nursery-notice { align-items: center; animation: reveal-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); display: flex; flex-direction: column; max-width: 100%; padding: 19px 14px 27px; position: relative; text-align: center; width: 288px; }
 .nursery-notice p { font-size: 46px; line-height: 0.95; margin: 0; overflow-wrap: anywhere; }
+/* Today's donations used up: just the message, a little smaller. */
+.nursery-notice.is-limit { padding-top: 37px; }
+.nursery-notice.is-limit p { font-size: 38px; line-height: 1.2; }
 /* Flex-centred like the Inventory's back: with padding alone the text sat below the box. */
 .nursery-notice-okay { align-items: center; background: var(--paper); border: 1px solid var(--ink); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; font-size: 27px; height: 34px; justify-content: center; line-height: 1; margin-top: 22px; padding: 0.2em 0 0; width: 66.7px; }
 .nursery-notice-okay:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
@@ -391,15 +396,27 @@ button { font: inherit; }
    wheel's corner. It
    is the first design's box scaled up by --k (sizes inside are that design's
    numbers), so changing --k resizes the whole box and its text together. */
-.reveal-odds { --k: 1.67; --s: calc(var(--k) * var(--u)); background: var(--paper); border: var(--s) solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; height: calc(119 * var(--s)); left: calc(31 * var(--u)); padding: 0; text-align: left; top: calc(244 * var(--u)); width: calc(111 * var(--s)); z-index: 4; }
+.reveal-odds { --k: 1.67; --s: calc(var(--k) * var(--u)); background: var(--paper); border: var(--s) solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; height: calc(138 * var(--s)); left: calc(31 * var(--u)); padding: 0; text-align: left; top: calc(244 * var(--u)); width: calc(111 * var(--s)); z-index: 4; }
 .reveal-odds-title { font-size: calc(14 * var(--s)); left: calc(4 * var(--s)); line-height: 1; position: absolute; top: calc(5 * var(--s)); }
 .reveal-odds-list { display: flex; flex-direction: column; font-size: calc(16 * var(--s)); left: calc(5 * var(--s)); position: absolute; top: calc(25 * var(--s)); }
+.reveal-odds-luck { font-size: calc(13 * var(--s)); margin-top: calc(4 * var(--s)); }
 .reveal-odds-row { align-items: baseline; display: flex; gap: calc(9 * var(--s)); height: calc(15 * var(--s)); line-height: 1; padding-top: calc(2 * var(--s)); white-space: nowrap; }
 .reveal-button { align-items: center; background: var(--paper); border: calc(1 * var(--u)) solid var(--ink); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; justify-content: center; line-height: 1; padding: 0.26em 0 0; }
 .reveal-button:disabled { cursor: default; opacity: 0.4; }
 .reveal-skip { font-size: calc(26 * var(--u)); height: calc(37 * var(--u)); left: calc(326 * var(--u)); top: calc(212 * var(--u)); width: calc(52 * var(--u)); }
 .reveal-skip::after { content: ""; inset: calc(-10 * var(--u)) calc(-8 * var(--u)); position: absolute; }
 .reveal-proceed { font-size: calc(40 * var(--u)); height: calc(52 * var(--u)); left: calc(135 * var(--u)); top: calc(593.5 * var(--u)); width: calc(132 * var(--u)); }
+/* The Abysmal Luck pop-up: greys out everything under the nav bar, and sits over the wheel. */
+.reveal-veil { background: rgb(255 244 224 / 0.6); inset: 0; position: absolute; z-index: 4; }
+.reveal-popup-layout { pointer-events: none; z-index: 5; }
+.reveal-luck { background: var(--paper); border: calc(1.5 * var(--u)) solid var(--ink); color: var(--ink); height: calc(307 * var(--u)); left: calc(17 * var(--u)); pointer-events: auto; top: calc(236 * var(--u)); width: calc(368 * var(--u)); }
+.reveal-luck > * { position: absolute; }
+.reveal-luck .reveal-luck-info { left: calc(21 * var(--u)); top: calc(11 * var(--u)); }
+.reveal-luck-title { font-size: calc(40 * var(--u)); left: 0; line-height: calc(50 * var(--u)); margin: 0; right: 0; text-align: center; top: calc(42 * var(--u)); }
+.reveal-luck-use { font-size: calc(40 * var(--u)); height: calc(52 * var(--u)); left: calc(116.5 * var(--u)); top: calc(159.5 * var(--u)); width: calc(132 * var(--u)); }
+.reveal-luck-save { font-size: calc(34 * var(--u)); height: calc(52 * var(--u)); left: calc(66.5 * var(--u)); top: calc(230.5 * var(--u)); width: calc(232 * var(--u)); }
+.reveal-luck-about { display: flex; flex-direction: column; font-size: calc(27 * var(--u)); gap: calc(14 * var(--u)); inset: calc(40 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u)); justify-content: center; line-height: 1.15; text-align: center; }
+.reveal-luck-about p { margin: 0; }
 /* SPIN: the paper-coloured circle over the middle of the wheel, with a soft
    shadow all round like the cards. Pressing it dips it smaller and back. Once
    the pointer lands, SPIN gives way to You got, inside the same circle. */
@@ -529,6 +546,7 @@ button { font: inherit; }
 .me-pin-empty { --u: calc(100cqw / 112.5); align-items: center; aspect-ratio: 112.5 / 168; background: none; border: 2px solid color-mix(in srgb, var(--ink) 40%, var(--paper)); color: color-mix(in srgb, var(--ink) 45%, var(--paper)); cursor: pointer; display: flex; font-family: inherit; font-size: calc(70 * var(--u)); justify-content: center; line-height: 1; padding: 0.2em 0 0; width: 100%; }
 .me-view-garden { align-items: center; border: 2px solid var(--ink); color: var(--ink); display: flex; flex: none; font-size: 32px; height: 35px; justify-content: center; line-height: 1; margin: 18.2px auto 0; max-width: calc(100% - 20px); padding: 0.26em 0 0; text-decoration: none; width: 361px; }
 .admin-bar.admin-me { bottom: 6px; top: auto; }
+.admin-bar.admin-luck { bottom: 60px; left: 6px; position: fixed; right: auto; top: auto; width: 150px; }
 
 /* Settings. */
 .me-settings-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }

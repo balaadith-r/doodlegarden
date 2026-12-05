@@ -3,12 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
-import { addPlant, svgDataUrl } from "../_inventory/inventory";
+import { addPlant, newId, svgDataUrl } from "../_inventory/inventory";
 import { rarityEngine } from "../_rarity/engine";
 import { packStrokes } from "./packed";
 import { pendingReveal } from "../_rarity/pending-reveal";
 import { diamondPoints, gridToWorld, TILE_HALF_HEIGHT } from "../_garden/geometry";
-import { ANCHOR, BOX, DRAWING_TO_WORLD, drawingToSvg, hasInk, INK, inkBounds, PEN_WIDTH, strokePath, strokesMarkup, type Stroke, type Tool } from "./drawing";
+import { ANCHOR, BOX, DRAWING_TO_WORLD, drawingToSvg, hasInk, INK, inkBounds, isBigEnough, PEN_WIDTH, strokePath, strokesMarkup, type Stroke, type Tool } from "./drawing";
+import { DAILY_LIMITS, limitLeft, spendLimit, useLimitLeft } from "../_lib/daily-limits";
+import { ADMIN_TOOLS } from "../_admin/admin";
+import { LuckAdminBar } from "../_admin/luck-admin-bar";
 import { useStrokeInput } from "./stroke-input";
 
 // Long enough for a fun name, short enough to fit one line on a card.
@@ -117,7 +120,14 @@ export function PlantCreator() {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const canCreate = hasInk(strokes) && name.trim().length > 0 && !creating;
+  const plantsToday = useLimitLeft("plants");
+  // Dots and tiny scribbles can't be created (MIN_DRAWING), and there's a
+  // generous daily limit (DAILY_LIMITS), both so rolls can't be farmed.
+  // Either one shows a note under the greyed Create.
+  const limitReached = plantsToday.left <= 0;
+  const tooSmall = hasInk(strokes) && !isBigEnough(strokes);
+  const note = limitReached ? `Daily limit of ${DAILY_LIMITS.plants} plants reached` : tooSmall ? "Plant too small" : null;
+  const canCreate = isBigEnough(strokes) && name.trim().length > 0 && !creating && plantsToday.left > 0;
 
   // There is nothing to erase on an empty canvas, so emptying it (by erasing,
   // undoing or clearing) also puts the pen back in hand.
@@ -159,12 +169,14 @@ export function PlantCreator() {
   async function create(event: React.FormEvent) {
     event.preventDefault();
     if (!canCreate) return;
+    if (limitLeft("plants").left <= 0) return;
     setCreating(true);
     try {
       // Saved as packed strokes; the SVG is rebuilt from them exactly.
-      const drawing = { name: name.trim(), drawing: packStrokes(strokes), bounds: inkBounds(strokes) };
+      const drawing = { id: newId(), name: name.trim(), drawing: packStrokes(strokes), bounds: inkBounds(strokes) };
       const { rarity } = await rarityEngine.roll(drawing);
       const plant = addPlant({ ...drawing, rarity });
+      spendLimit("plants");
       reset();
       pendingReveal.set(plant.id);
     } finally {
@@ -234,7 +246,11 @@ export function PlantCreator() {
           Create
         </button>
         <Image alt="" className="creator-flower" height={104.99} src="/figma/plant-new/create-flower.svg" width={61.9205} />
+        <p aria-live="polite" className="creator-note">
+          {note}
+        </p>
       </div>
+      {ADMIN_TOOLS ? <LuckAdminBar /> : null}
     </form>
   );
 }

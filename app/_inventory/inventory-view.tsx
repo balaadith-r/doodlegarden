@@ -8,7 +8,7 @@ import { pinSlot, PIN_SLOTS, setPinned, useAccount } from "../_account/account";
 import { pendingPlant } from "../_garden/layout";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
-import { donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
+import { DonationLimitError, donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
 import { noticeConfetti } from "../_nursery/nursery-notice";
 import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "./card-grid";
 import { deletePlant, useInventory, type InventoryPlant } from "./inventory";
@@ -231,20 +231,21 @@ export function InventoryView(props: InventoryViewProps) {
       return;
     }
     setBusy(true);
-    let kind: "donated" | "failed" = "donated";
+    let kind: "donated" | "failed" | "limit" = "donated";
     try {
       await donatePlant(plant);
-    } catch {
-      kind = "failed";
+    } catch (error) {
+      kind = error instanceof DonationLimitError ? "limit" : "failed";
     }
     setBusy(false);
     nurseryNotice.set({
       id: Date.now(),
       kind,
-      name: plant.name,
+      name: kind === "limit" ? "" : plant.name,
       confetti: kind === "donated" ? noticeConfetti() : null,
     });
-    if (kind === "donated") router.push("/nursery");
+    // Today's donations used up: back to the Nursery, which says so.
+    if (kind !== "failed") router.push("/nursery");
     else setSelection(null);
   }
 

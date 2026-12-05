@@ -11,8 +11,9 @@ import { inkFraming } from "../_inventory/plant-card";
 import { burstConfetti, circleRim, type ConfettiPiece } from "../_lib/confetti";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { formatShare, rarityEngine, rarityShares } from "./engine";
+import { ABYSMALS_PER_PICK, countersBefore, luckyPicks, useLuck } from "./luck";
 import { pendingReveal } from "./pending-reveal";
-import { RARITY_LABELS, type Rarity } from "./rarity";
+import { RARITY_LABELS, rarityRank, type Rarity } from "./rarity";
 import { RarityWheel, type LandingSpot, type SpinRequest } from "./rarity-wheel";
 
 // The drawing's frame in the Figma design.
@@ -54,24 +55,124 @@ function celebrationConfetti() {
  * Proceed is the only way to finish it, and takes the player home. Leaving
  * any other way keeps it waiting here.
  *
+ * Before SPIN, if the player has a lucky pick, the Abysmal Luck pop-up offers
+ * it (Use, or Save for next spin). Saved picks stack, and the offer comes back
+ * every time a reveal opens until one is used.
+ *
  * In admin mode the wheel can be re-rolled: each re-roll starts a fresh round
  * (a new RevealRound), landing on whatever the admin bar chose.
  */
 export function RarityReveal({ plant }: { plant: InventoryPlant }) {
-  const [round, setRound] = useState<{ id: number; result: Rarity; spot: LandingSpot }>({ id: 0, result: plant.rarity, spot: "random" });
+  // A lucky pick shows all three of its rolls; the plant keeps the best.
+  const [round, setRound] = useState<{ id: number; results: Rarity[]; spot: LandingSpot; admin?: boolean }>({ id: 0, results: plant.luckyRolls ?? [plant.rarity], spot: "random" });
+  const [saved, setSaved] = useState(false);
+  const state = useLuck();
+  // Only the plant's own roll can take a lucky pick (not one already lucky,
+  // nor an admin re-roll), and only before its SPIN.
+  const [started, setStarted] = useState(false);
+  const last = state.lastRoll;
+  const picks = luckyPicks(countersBefore(state, plant.id)).ready;
+  const offer = !saved && !started && !round.admin && !plant.luckyRolls && last?.plantId === plant.id && !last.lucky && picks > 0;
+
+  async function takeLuckyPick() {
+    const { luckyRolls } = await rarityEngine.spendLuckyPick(plant.id);
+    setRound((current) => ({ id: current.id + 1, results: luckyRolls ?? [], spot: "random" }));
+  }
 
   return (
     <section aria-labelledby="reveal-title" className="reveal">
-      <RevealRound key={round.id} plant={plant} result={round.result} spot={round.spot} />
+      <RevealRound blocked={offer} key={round.id} onSpin={() => setStarted(true)} plant={plant} results={round.results} spot={round.spot} />
+      {offer ? <LuckOffer onSave={() => setSaved(true)} onUse={takeLuckyPick} picks={picks} /> : null}
       {ADMIN_TOOLS ? (
-        <RevealAdminBar onReroll={(result, spot) => setRound((current) => ({ id: current.id + 1, result, spot }))} plant={plant} />
+        <RevealAdminBar onReroll={(results, spot) => setRound((current) => ({ id: current.id + 1, results, spot, admin: true }))} />
       ) : null}
     </section>
   );
 }
 
+/**
+ * The Abysmal Luck pop-up, over the reveal (everything under the nav bar is
+ * greyed out behind it). Its (i) swaps the contents for how luck works, and
+ * turns into an X that swaps them back.
+ */
+function LuckOffer({ picks, onUse, onSave }: { picks: number; onUse: () => Promise<void>; onSave: () => void }) {
+  const [info, setInfo] = useState(false);
+  const [using, setUsing] = useState(false);
+  const firstButtonRef = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    if (!info) firstButtonRef.current?.focus();
+  }, [info]);
+
+  async function spend() {
+    if (using) return;
+    setUsing(true);
+    try {
+      await onUse();
+    } catch {
+      setUsing(false);
+    }
+  }
+
+  return (
+    <>
+      <div aria-hidden className="reveal-veil" />
+      <div className="reveal-layout reveal-popup-layout">
+        <div aria-labelledby="luck-title" aria-modal="true" className="reveal-luck" role="dialog">
+          <button aria-expanded={info} aria-label={info ? "Close how luck works" : "How luck works"} className="reveal-info reveal-luck-info" onClick={() => setInfo(!info)} type="button">
+            <Image alt="" className="reveal-info-ring" height={18.8731} src="/figma/reveal/info.svg" width={18.2144} />
+            <span aria-hidden className={info ? "reveal-info-x" : "reveal-info-i"}>
+              {info ? "X" : "i"}
+            </span>
+          </button>
+          {info ? (
+            <div className="reveal-luck-about" id="luck-title">
+              <p>
+                Every Abysmal you get fills 1/{ABYSMALS_PER_PICK} of your Abysmal luck. At {ABYSMALS_PER_PICK}/{ABYSMALS_PER_PICK} you earn a lucky spin: three
+                pointers go round at once and you keep the best.
+              </p>
+              <p>Use it now, or save it for a later plant. Saved spins stack.</p>
+            </div>
+          ) : (
+            <>
+              <p className="reveal-luck-title" id="luck-title">
+                Abysmal Luck
+                <br />
+                Available : {picks}
+              </p>
+              <button className="reveal-button reveal-luck-use" disabled={using} onClick={spend} ref={firstButtonRef} type="button">
+                Use
+              </button>
+              <button className="reveal-button reveal-luck-save" disabled={using} onClick={onSave} type="button">
+                Save for next spin
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** One spin of the wheel, from SPIN to You got. */
-function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: Rarity; spot: LandingSpot }) {
+function RevealRound({
+  plant,
+  results,
+  spot,
+  blocked,
+  onSpin,
+}: {
+  plant: InventoryPlant;
+  results: Rarity[];
+  spot: LandingSpot;
+  /** The Abysmal Luck pop-up is open over it. */
+  blocked: boolean;
+  onSpin: () => void;
+}) {
+  const lucky = results.length > 1;
+  // The best roll is the one kept (for a single roll, the only one).
+  const kept = results.reduce((best, rarity, index) => (rarityRank(rarity) > rarityRank(results[best]) ? index : best), 0);
+  const result = results[kept];
   const router = useRouter();
   const spinRef = useRef<HTMLButtonElement>(null);
   const proceedRef = useRef<HTMLButtonElement>(null);
@@ -85,11 +186,14 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
   const odds = rarityEngine.odds;
   const shares = useMemo(() => rarityShares(odds), [odds]);
   const landed = phase === "landed";
+  // Luck from before this plant's roll until it lands, so it gives nothing away.
+  const state = useLuck();
+  const abysmalLuck = luckyPicks(landed ? state : countersBefore(state, plant.id)).progress;
 
-  // Create's button is gone, so keyboard focus moves on to SPIN.
+  // Create's button is gone (or the pop-up closed), so keyboard focus moves on to SPIN.
   useLayoutEffect(() => {
-    spinRef.current?.focus();
-  }, []);
+    if (!blocked) spinRef.current?.focus();
+  }, [blocked]);
 
   // Once it lands, SPIN can't be pressed any more, so keyboard focus moves on
   // to Proceed instead of being lost.
@@ -112,9 +216,10 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
   function startSpin() {
     if (phase !== "ready") return;
     setShowOdds(false);
+    onSpin();
     setPressed(true);
     setPhase("spinning");
-    setSpin({ speed: "roll", id: 1 });
+    setSpin({ speed: lucky ? "lucky" : "roll", id: 1 });
   }
 
   // Skip only skips the spinning: the pointer jumps to its spot, and the
@@ -122,6 +227,7 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
   function skip() {
     if (landed || spin?.speed === "skip") return;
     setShowOdds(false);
+    onSpin();
     setPhase("spinning");
     setSpin({ speed: "skip", id: (spin?.id ?? 0) + 1 });
   }
@@ -147,7 +253,7 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
   const timing = { "--confetti-ms": `${CELEBRATION.confettiMs}ms` } as CSSProperties;
 
   return (
-    <div className="reveal-layout" style={timing}>
+    <div className="reveal-layout" inert={blocked} style={timing}>
         <span className="reveal-plant">
           {/* A data URL of the player's own drawing; nothing for next/image to optimise. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -160,7 +266,7 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
 
         {/* The wheel and the SPIN circle over its middle. Both stay after the
             landing, so the pointer still shows where it stopped. */}
-        <RarityWheel odds={odds} onStop={land} result={result} spin={spin} spot={spot} />
+        <RarityWheel kept={kept} odds={odds} onStop={land} results={results} spin={spin} spot={spot} />
         <button
           aria-label="Spin the wheel"
           className={`reveal-spin${pressed ? " is-pressed" : ""}${landed ? " is-landed" : ""}`}
@@ -217,6 +323,9 @@ function RevealRound({ plant, result, spot }: { plant: InventoryPlant; result: R
                   {formatShare(share)}
                 </span>
               ))}
+              <span className="reveal-odds-row reveal-odds-luck">
+                Abysmal luck: {abysmalLuck}/{ABYSMALS_PER_PICK}
+              </span>
             </span>
           </button>
         ) : null}

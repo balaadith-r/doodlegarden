@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "../_account/account";
+import { useLimitLeft } from "../_lib/daily-limits";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { NurseryAdminBar } from "../_admin/nursery-admin-bar";
 import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "../_inventory/card-grid";
@@ -45,6 +46,8 @@ export function NurseryView() {
   const plants = useInventory();
   const donated = useDonatedPlantIds();
   const account = useAccount();
+  // With today's donations used up, Donate says so in the pop-up instead.
+  const donationsToday = useLimitLeft("donations");
   const notice = nurseryNotice.useValue();
   const areaRef = useRef<HTMLDivElement>(null);
   const grid = useCardGrid(areaRef);
@@ -177,6 +180,12 @@ export function NurseryView() {
     nurseryNotice.set(addedNotice(kind, card.name));
   }
 
+  function donate() {
+    if (!account) router.push("/me");
+    else if (donationsToday.left <= 0) nurseryNotice.set({ id: Date.now(), kind: "limit", name: "", confetti: null });
+    else router.push("/nursery/donate");
+  }
+
   const onMenuOpenChange = useCallback((open: boolean) => setMenuOpen(open), []);
   const closeNotice = useCallback(() => nurseryNotice.set(null), []);
   // The menu marks the sort and filter in use; the dot says one is changed.
@@ -209,7 +218,7 @@ export function NurseryView() {
           value={searchText}
         />
         {/* Donating needs a signature, so a guest goes to sign up first (the Me page). */}
-        <button className="nursery-donate" disabled={!hydrated || !canDonate} onClick={() => router.push(account ? "/nursery/donate" : "/me")} type="button">
+        <button className="nursery-donate" disabled={!hydrated || !canDonate} onClick={donate} type="button">
           Donate
         </button>
         <HomeButton />
