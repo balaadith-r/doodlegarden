@@ -10,8 +10,7 @@ import { HomeButton } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
 import { PinnedCard } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
-import { useHydrated } from "../_lib/stores";
-import { adminForgetAccount, continueWithGoogle, createAccount, pinSlot, setPinned, useAccount, USERNAME_MAX, type Account } from "./account";
+import { adminForgetAccount, continueWithGoogle, createAccount, pinSlot, setPinned, signOut, useAccountState, USERNAME_MAX, type Account } from "./account";
 import { nameCheckText, useNameCheck } from "./name-check";
 import { SignaturePad, SignatureTools, useSignatureDraft } from "./signature-pad";
 
@@ -44,30 +43,26 @@ function Toolbar({ children }: { children: ReactNode }) {
  * new account); a signed-in player sees their profile.
  */
 export function MeView() {
-  const hydrated = useHydrated();
-  const account = useAccount();
-  const [step, setStep] = useState<"start" | "details">("start");
-  // Coming back starts from the top: Sign up / Login, nothing half-filled.
-  useResetOnLeave(() => setStep("start"));
+  const state = useAccountState();
 
-  // The account is only known in the browser; show nothing rather than flash the wrong screen.
-  if (!hydrated) return <div className="me-page" />;
-  if (account) return <Profile account={account} />;
-  if (step === "details") return <FillDetails onBack={() => setStep("start")} />;
-  return <SignUp onNewAccount={() => setStep("details")} />;
+  // The account is only known once the page has asked; show nothing rather than flash the wrong screen.
+  if (state.status === "loading") return <div className="me-page" />;
+  if (state.status === "ready") return <Profile account={state.account} />;
+  // Signed in with Google but no profile yet. Back signs out, to Sign up / Login.
+  if (state.status === "new") return <FillDetails onBack={() => void signOut()} />;
+  return <SignUp />;
 }
 
-function SignUp({ onNewAccount }: { onNewAccount: () => void }) {
+function SignUp() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
   async function google() {
     setBusy(true);
     try {
-      // Pretend for now: no Google. A returning player is signed straight
-      // back in (and this page turns into their profile).
-      if ((await continueWithGoogle()) === "new") onNewAccount();
-    } finally {
+      // Leaves for Google; it comes back to this page signed in.
+      await continueWithGoogle();
+    } catch {
       setBusy(false);
     }
   }
@@ -258,7 +253,7 @@ function Profile({ account }: { account: Account }) {
       {ADMIN_TOOLS ? (
         <div className="admin-bar admin-me">
           <span className="admin-bar-title">Admin</span>
-          <button className="admin-bar-button" onClick={adminForgetAccount} type="button">
+          <button className="admin-bar-button" onClick={() => void adminForgetAccount()} type="button">
             Forget account
           </button>
         </div>

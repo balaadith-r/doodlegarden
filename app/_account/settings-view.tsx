@@ -6,8 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { hasInk } from "../_drawing/drawing";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { reduceMotionSetting, useMotionReduced } from "../_lib/motion";
-import { useHydrated } from "../_lib/stores";
-import { NAME_CHANGES, signOut, updateProfile, useAccount, USERNAME_MAX, type Account } from "./account";
+import { NAME_CHANGES, signOut, updateProfile, useAccount, useAccountKnown, USERNAME_MAX, type Account } from "./account";
 import { BackButton, formatDate } from "./me-view";
 import { nameCheckText, useNameCheck } from "./name-check";
 import { signatureUrl } from "./signature";
@@ -20,7 +19,7 @@ import { SignaturePad, SignatureTools, useSignatureDraft } from "./signature-pad
  */
 export function SettingsView({ version }: { version: string }) {
   const router = useRouter();
-  const hydrated = useHydrated();
+  const known = useAccountKnown();
   const account = useAccount();
   const reduced = useMotionReduced();
   const [editing, setEditing] = useState(false);
@@ -36,15 +35,15 @@ export function SettingsView({ version }: { version: string }) {
 
   // Signed out (or never signed in): settings belong to an account.
   useEffect(() => {
-    if (hydrated && !account) router.replace("/me");
-  }, [hydrated, account, router]);
+    if (known && !account) router.replace("/me");
+  }, [known, account, router]);
 
   function leave() {
     if (window.history.length > 1) router.back();
     else router.replace("/me");
   }
 
-  if (!hydrated || !account) return <div className="me-page" />;
+  if (!known || !account) return <div className="me-page" />;
   const canRename = account.nameChangesLeft > 0;
 
   return (
@@ -88,7 +87,7 @@ export function SettingsView({ version }: { version: string }) {
 
         <div className="me-settings-foot">
           <p className="me-joined-date">Joined date : {formatDate(account.createdAt)}</p>
-          <button className="me-sign-out" onClick={signOut} type="button">
+          <button className="me-sign-out" onClick={() => void signOut()} type="button">
             Sign out
           </button>
           <span className="me-version">version {version}</span>

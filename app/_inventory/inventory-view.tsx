@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { pinSlot, PIN_SLOTS, setPinned, useAccount } from "../_account/account";
+import { pinSlot, PIN_SLOTS, setPinned, useAccount, useAccountKnown } from "../_account/account";
 import { pendingPlant } from "../_garden/layout";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
@@ -83,14 +83,15 @@ export function InventoryView(props: InventoryViewProps) {
   const areaRef = useRef<HTMLDivElement>(null);
   const grid = useCardGrid(areaRef);
   const account = useAccount();
+  const accountKnown = useAccountKnown();
   const donating = props.mode === "donate";
   const pinning = props.mode === "pin";
   // Donating and pinning need an account: a guest who lands here (by link or
   // after signing out) goes to sign up / log in instead.
   const needsAccount = donating || pinning;
   useEffect(() => {
-    if (hydrated && needsAccount && !account) router.replace("/me");
-  }, [hydrated, needsAccount, account, router]);
+    if (accountKnown && needsAccount && !account) router.replace("/me");
+  }, [accountKnown, needsAccount, account, router]);
   // Only your own drawings can be donated or pinned, so bought plants aren't offered.
   const originalsOnly = donating || pinning;
   const plants = useMemo(() => (originalsOnly ? allPlants.filter((plant) => plant.artist === null) : allPlants), [allPlants, originalsOnly]);

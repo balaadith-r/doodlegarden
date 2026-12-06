@@ -1,25 +1,29 @@
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { Stroke } from "../_drawing/drawing";
-import { createMemoryValue, createStoredJson } from "../_lib/stores";
-import { adminNursery } from "../_nursery/nursery";
+import { createMemoryValue } from "../_lib/stores";
+import { supabaseBrowser } from "../_lib/supabase/browser";
+import { adminDeleteProfile, createProfile, savePins, updateProfile as saveProfile, type ActionResult, type ProfileRow } from "./account-actions";
+import { nameProblem, NAME_CHANGES, PIN_SLOTS, RESERVED_NAMES, USERNAME_MAX, USERNAME_MIN, type NameCheck } from "./account-rules";
 import { parseStrokes, signatureUrl, storeStrokes } from "./signature";
 
+export { NAME_CHANGES, PIN_SLOTS, USERNAME_MAX, USERNAME_MIN, nameProblem, type NameCheck };
+
 /**
- * The player's account, for the Me page.
+ * The player's account, for the Me page and everything that needs one.
  *
- * PRETEND, until there is a backend (TODO 16): "Continue with Google" doesn't
- * reach Google. The account lives in this browser, signing out only marks it
- * signed out, and signing back in finds the same account again (as a
- * returning Google user would). Plants are shared by the signed-in and
- * signed-out player for now. Everything goes through this file and is shaped
- * like a server's answers (async calls that can fail), so swapping in
- * Supabase should only change this file.
+ * Sign-in is Google, through Supabase. The session lives in cookies (shared
+ * with the server). The profile (name, signature, pins) is a row in the
+ * `profiles` table: anyone can read it, but only the server writes it
+ * (account-actions.ts), after checking the rules.
+ *
+ * Everything here runs in the browser, so pages stay static and cost nothing
+ * to serve; the account loads once the page is open.
  */
 export type Account = {
   username: string;
   /** Strokes in the signature box's units (signature.ts). Required: donating needs a signature. */
   signature: Stroke[];
-  /** Shown in settings. A placeholder until Google sign-in is real. */
+  /** The Google account's email, shown in settings. */
   email: string;
   createdAt: number;
   /** Two name changes, ever. Signature changes are free. */
@@ -28,50 +32,99 @@ export type Account = {
   pinned: (string | null)[];
 };
 
-type AccountState = { account: Account | null; signedIn: boolean };
+/**
+ * - loading: not known yet (the page just opened).
+ * - guest: not signed in.
+ * - new: signed in with Google, but no profile yet (Fill in some details).
+ * - ready: signed in with a profile.
+ */
+export type AccountState =
+  | { status: "loading" }
+  | { status: "guest" }
+  | { status: "new"; email: string }
+  | { status: "ready"; account: Account };
 
-export const NAME_CHANGES = 2;
-export const PIN_SLOTS = 3;
-export const USERNAME_MIN = 3;
-export const USERNAME_MAX = 20;
-const PLACEHOLDER_EMAIL = "example@gmail.com";
-const PRETEND_SERVER_MS = 350;
+const LOADING: AccountState = { status: "loading" };
+let state: AccountState = LOADING;
+const listeners = new Set<() => void>();
+let started = false;
 
-function parseAccount(stored: unknown): AccountState {
-  const empty: AccountState = { account: null, signedIn: false };
-  if (typeof stored !== "object" || stored === null) return empty;
-  const { account, signedIn } = stored as { account?: Record<string, unknown>; signedIn?: unknown };
-  if (typeof account !== "object" || account === null || typeof account.username !== "string") return empty;
-  const pinned = Array.isArray(account.pinned) ? account.pinned : [];
+function setState(next: AccountState) {
+  state = next;
+  listeners.forEach((listener) => listener());
+}
+
+function toAccount(row: ProfileRow, email: string): Account {
   return {
-    signedIn: signedIn === true,
-    account: {
-      username: account.username,
-      signature: parseStrokes(account.signature),
-      email: typeof account.email === "string" ? account.email : PLACEHOLDER_EMAIL,
-      createdAt: typeof account.createdAt === "number" ? account.createdAt : Date.now(),
-      nameChangesLeft: typeof account.nameChangesLeft === "number" ? Math.max(0, Math.min(NAME_CHANGES, account.nameChangesLeft)) : NAME_CHANGES,
-      pinned: Array.from({ length: PIN_SLOTS }, (_, slot) => (typeof pinned[slot] === "string" ? (pinned[slot] as string) : null)),
-    },
+    username: row.username,
+    signature: parseStrokes(row.signature),
+    email,
+    createdAt: Date.parse(row.created_at),
+    nameChangesLeft: row.name_changes_left,
+    pinned: Array.from({ length: PIN_SLOTS }, (_, slot) => row.pinned[slot] ?? null),
   };
 }
 
-// The signature is stored packed, like plant drawings.
-const store = createStoredJson<AccountState>("me:account", { account: null, signedIn: false }, parseAccount, (state) =>
-  state.account ? { ...state, account: { ...state.account, signature: storeStrokes(state.account.signature) } } : state,
-);
+let loadingFor: string | null = null;
 
-function pretendServer() {
-  return new Promise((resolve) => window.setTimeout(resolve, PRETEND_SERVER_MS));
+/** Looks up the signed-in player's profile (or none: a new player). */
+async function loadProfile(userId: string, email: string) {
+  loadingFor = userId;
+  const { data, error } = await supabaseBrowser().from("profiles").select("id, username, signature, name_changes_left, pinned, created_at").eq("id", userId).maybeSingle<ProfileRow>();
+  if (loadingFor !== userId) return;
+  if (error) {
+    // Couldn't reach the database: treat as signed out for now rather than
+    // offering to make a second profile.
+    setState({ status: "guest" });
+    return;
+  }
+  setState(data ? { status: "ready", account: toAccount(data, email) } : { status: "new", email });
 }
 
-/** The whole state: whether there's an account in this browser, and whether it's signed in. */
-export const useAccountState = store.useValue;
+/** Starts following the session, once per page, in the browser. */
+function start() {
+  if (started || typeof window === "undefined") return;
+  started = true;
+  supabaseBrowser().auth.onAuthStateChange((event, session) => {
+    // Token refreshes don't change who's signed in.
+    if (event === "TOKEN_REFRESHED") return;
+    const user = session?.user;
+    if (!user) {
+      loadingFor = null;
+      setState({ status: "guest" });
+      return;
+    }
+    // Same player, already loaded (another tab signing in, say): nothing to do.
+    if (state.status === "ready" && loadingFor === user.id) return;
+    // Supabase asks that nothing await inside this callback.
+    window.setTimeout(() => void loadProfile(user.id, user.email ?? ""), 0);
+  });
+}
 
-/** The signed-in account, or null for a guest. */
+function subscribe(listener: () => void) {
+  start();
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The whole state: loading, guest, new (needs details) or ready. */
+export function useAccountState() {
+  return useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => LOADING,
+  );
+}
+
+/** The signed-in account, or null for a guest (and while loading). */
 export function useAccount() {
-  const { account, signedIn } = store.useValue();
-  return signedIn ? account : null;
+  const current = useAccountState();
+  return current.status === "ready" ? current.account : null;
+}
+
+/** False until it's known whether the player is signed in. */
+export function useAccountKnown() {
+  return useAccountState().status !== "loading";
 }
 
 /** The signed-in player's signature, ready for an <img>, or null. Cards show it on the player's own plants. */
@@ -82,56 +135,49 @@ export function useOwnSignatureUrl() {
 }
 
 /**
- * Continue with Google. Pretend: there is no Google yet. With an account
- * already in this browser it signs straight back in ("signed-in"); otherwise
- * the player goes on to pick a username and sign ("new").
+ * Continue with Google: leaves for Google's sign-in, which comes back to
+ * /auth/callback and then the Me page (the profile, or Fill in some details).
+ * Only returns if it couldn't start.
  */
-export async function continueWithGoogle(): Promise<"signed-in" | "new"> {
-  await pretendServer();
-  const { account } = store.get();
-  if (!account) return "new";
-  store.set({ account, signedIn: true });
-  return "signed-in";
+export async function continueWithGoogle() {
+  const { error } = await supabaseBrowser().auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${window.location.origin}/auth/callback?next=/me` },
+  });
+  if (error) throw error;
 }
 
-export type NameCheck = "empty" | "short" | "characters" | "taken" | "available" | "unchanged";
-
-/** The rules a username has to meet, checked as it's typed (before asking whether it's free). */
-export function nameProblem(name: string): NameCheck | null {
-  if (!name) return "empty";
-  if (!/^[A-Za-z0-9_]*$/.test(name)) return "characters";
-  if (name.length < USERNAME_MIN) return "short";
-  return null;
+/** Makes sure the session cookie is fresh before asking the server (it refreshes an expired one). */
+async function freshSession() {
+  await supabaseBrowser().auth.getSession();
 }
 
-// Pretend: names "other players" already have. The real check asks the server.
-const RESERVED = ["admin", "doodlegarden", "sam", "wendy"];
+function applied(result: ActionResult): Account {
+  if (!result.ok) throw new Error(result.reason);
+  const email = state.status === "ready" ? state.account.email : state.status === "new" ? state.email : "";
+  const account = toAccount(result.profile, email);
+  setState({ status: "ready", account });
+  return account;
+}
 
 /** Whether a username is free. `current` is the player's own name, which is never "taken" for them. */
 export async function checkUsername(name: string, current?: string): Promise<NameCheck> {
   const problem = nameProblem(name);
   if (problem) return problem;
   if (current !== undefined && name === current) return "unchanged";
-  await pretendServer();
   const key = name.toLowerCase();
   if (current !== undefined && key === current.toLowerCase()) return "available";
-  const artists = adminNursery.get().flatMap((listing) => (listing.artist ? [listing.artist.toLowerCase()] : []));
-  return RESERVED.includes(key) || artists.includes(key) ? "taken" : "available";
+  if (RESERVED_NAMES.includes(key)) return "taken";
+  const { data, error } = await supabaseBrowser().from("profiles").select("id").eq("username_key", key).maybeSingle();
+  // Can't check right now: let the server decide when it's saved.
+  if (error) return "available";
+  return data ? "taken" : "available";
 }
 
-/** Makes the account (after Continue with Google) and signs in. */
+/** Makes the account (after Continue with Google). */
 export async function createAccount(username: string, signature: Stroke[]): Promise<Account> {
-  if ((await checkUsername(username)) !== "available") throw new Error("That username can't be used.");
-  const account: Account = {
-    username,
-    signature,
-    email: PLACEHOLDER_EMAIL,
-    createdAt: Date.now(),
-    nameChangesLeft: NAME_CHANGES,
-    pinned: Array.from({ length: PIN_SLOTS }, () => null),
-  };
-  store.set({ account, signedIn: true });
-  return account;
+  await freshSession();
+  return applied(await createProfile(username, storeStrokes(signature)));
 }
 
 /**
@@ -140,40 +186,37 @@ export async function createAccount(username: string, signature: Stroke[]): Prom
  * the player made, old ones too.
  */
 export async function updateProfile(change: { username?: string; signature?: Stroke[] }): Promise<Account> {
-  const { account } = store.get();
-  if (!account) throw new Error("Not signed in.");
-  let { username, nameChangesLeft } = account;
-  if (change.username !== undefined && change.username !== account.username) {
-    if (nameChangesLeft <= 0) throw new Error("No name changes left.");
-    const check = await checkUsername(change.username, account.username);
-    if (check !== "available") throw new Error("That username can't be used.");
-    username = change.username;
-    nameChangesLeft -= 1;
-  } else {
-    await pretendServer();
-  }
-  const updated: Account = { ...account, username, nameChangesLeft, signature: change.signature ?? account.signature };
-  store.set({ account: updated, signedIn: true });
-  return updated;
+  await freshSession();
+  return applied(await saveProfile({ username: change.username, signature: change.signature ? storeStrokes(change.signature) : undefined }));
 }
 
-/** Puts a plant in a pinned slot on the profile, or empties it (null). A plant is only ever in one slot. */
+/**
+ * Puts a plant in a pinned slot on the profile, or empties it (null). A plant
+ * is only ever in one slot. Shows straight away; if saving fails, it goes back.
+ */
 export function setPinned(slot: number, plantId: string | null) {
-  store.update((state) => {
-    if (!state.account || slot < 0 || slot >= PIN_SLOTS) return state;
-    const pinned = state.account.pinned.map((id, index) => (index === slot ? plantId : id === plantId ? null : id));
-    return { ...state, account: { ...state.account, pinned } };
-  });
+  if (state.status !== "ready" || slot < 0 || slot >= PIN_SLOTS) return;
+  const before = state.account;
+  const pinned = before.pinned.map((id, index) => (index === slot ? plantId : id === plantId ? null : id));
+  setState({ status: "ready", account: { ...before, pinned } });
+  void (async () => {
+    await freshSession();
+    const result = await savePins(pinned).catch(() => null);
+    if (!result?.ok && state.status === "ready" && state.account.pinned === pinned) setState({ status: "ready", account: before });
+  })();
 }
 
-/** Sign out: back to the guest's sign-up page. The account stays in this browser for signing back in. */
-export function signOut() {
-  store.update((state) => ({ ...state, signedIn: false }));
+/** Sign out: back to the guest's Sign up / Login page. */
+export async function signOut() {
+  await supabaseBrowser().auth.signOut();
+  setState({ status: "guest" });
 }
 
-/** ADMIN ONLY (see app/_admin/admin.ts): forgets the pretend account, to try account creation again. */
-export function adminForgetAccount() {
-  store.set({ account: null, signedIn: false });
+/** ADMIN ONLY (see app/_admin/admin.ts): deletes your profile, to try account creation again. */
+export async function adminForgetAccount() {
+  await freshSession();
+  const { ok } = await adminDeleteProfile();
+  if (ok && state.status === "ready") setState({ status: "new", email: state.account.email });
 }
 
 /** The slot the pin picker fills (set by the profile's + or Replace, read by /me/pin). */
