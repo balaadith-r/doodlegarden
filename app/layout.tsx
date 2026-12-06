@@ -21,7 +21,27 @@ export const metadata: Metadata = {
   description: "A hand-drawn isometric garden.",
 };
 
+/**
+ * The maintenance screen: while MAINTENANCE is "on" (set in Vercel's
+ * environment variables, then redeploy), every page shows only this. Read
+ * when the site is built, so it costs nothing per visit. Not set locally, so
+ * the dev server shows the game as usual.
+ */
+const maintenance = process.env.MAINTENANCE === "on";
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  if (maintenance) {
+    return (
+      <html lang="en" className={`${handFont.variable} ${signUpFont.variable}`}>
+        <body>
+          <main className="maintenance">
+            <h1 className="maintenance-title">Under maintenance</h1>
+            <p className="maintenance-hint">doodlegarden will be back soon</p>
+          </main>
+        </body>
+      </html>
+    );
+  }
   return (
     <html lang="en" className={`${handFont.variable} ${signUpFont.variable}`}>
       <body>

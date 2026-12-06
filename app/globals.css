@@ -635,6 +635,11 @@ body:has(.me-veil) .garden-header { z-index: 22; }
 
 /* Too narrow for the layouts (under 340px, such as the first iPhone SE or a
    folded phone): a full-screen note instead of a cramped, broken page. */
+/* The maintenance screen (MAINTENANCE=on, see app/layout.tsx). */
+.maintenance { align-items: center; background: var(--paper); color: var(--ink); display: flex; flex-direction: column; font-family: var(--font-hand), cursive; gap: 10px; inset: 0; justify-content: center; padding: 24px; position: fixed; text-align: center; }
+.maintenance-title { font-size: 48px; font-weight: 400; line-height: 1; margin: 0; }
+.maintenance-hint { font-size: 26px; line-height: 1.1; margin: 0; }
+
 .too-small { display: none; }
 @media (max-width: 339px) {
   .too-small { align-items: center; background: var(--paper); color: var(--ink); display: flex; flex-direction: column; font-family: var(--font-hand), cursive; gap: 10px; inset: 0; justify-content: center; padding: 24px; position: fixed; text-align: center; z-index: 100; }
