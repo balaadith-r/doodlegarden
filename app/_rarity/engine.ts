@@ -52,17 +52,19 @@ export type RarityEngine = {
 };
 
 /**
- * The odds, as weights out of 1,000 (from the user's simulator, at +33%
- * luck). Each tier's chance is its share of the total: Abysmal 7.2%, Common
- * 38.7%, Rare 33.9%, Mythic 11.6%, Legendary 5.6%, Ultra Legendary 3%.
+ * The odds, as weights out of 1,000. Each tier's chance is its share of the
+ * total: Abysmal 10%, Common 45%, Rare 27%, Mythic 11%, Legendary 5.5%,
+ * Ultra Legendary 1.5% (TODO 72). Simulated with pity and lucky spins: a
+ * Legendary or better every few days and an Ultra about every 53 plants
+ * (two weeks at ~4 plants a day), and a lucky spin about every 31 plants.
  */
 export const ODDS: RarityOdds = {
-  abysmal: 72,
-  common: 387,
-  rare: 339,
-  mythic: 116,
-  legendary: 56,
-  "ultra-legendary": 30,
+  abysmal: 100,
+  common: 450,
+  rare: 270,
+  mythic: 110,
+  legendary: 55,
+  "ultra-legendary": 15,
 };
 
 /** Legendary or better: what pity guarantees. */

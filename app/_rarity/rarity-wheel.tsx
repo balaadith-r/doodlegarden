@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { rarityShares, type RarityOdds } from "./engine";
-import type { Rarity } from "./rarity";
+import { rarityRank, type Rarity } from "./rarity";
 import { motionReduced } from "../_lib/motion";
 
 type SpinSettings = {
@@ -39,16 +39,26 @@ const RADIUS = 154.4;
 const OUTLINE_WIDTH = 3.2;
 const POINTER = { base: 78, tip: 98, halfWidth: 12.5 };
 
-/** One tier's slice, in degrees clockwise from 3 o'clock. */
-type Wedge = { rarity: Rarity; start: number; end: number };
+/**
+ * One tier's slice, in degrees clockwise from 3 o'clock. `lean`: the edge
+ * next to the better of its two neighbours, which close calls favour.
+ */
+type Wedge = { rarity: Rarity; start: number; end: number; lean: "start" | "end" };
 
 /** The tiers in order, lowest first, clockwise from where the hand rests. */
 function wedges(odds: RarityOdds): Wedge[] {
   let start = 0;
-  return rarityShares(odds).map(({ rarity, share }) => {
-    const wedge = { rarity, start, end: start + share * 360 };
-    start = wedge.end;
-    return wedge;
+  const slices = rarityShares(odds)
+    .filter(({ share }) => share > 0)
+    .map(({ rarity, share }) => {
+      const slice = { rarity, start, end: start + share * 360 };
+      start = slice.end;
+      return slice;
+    });
+  return slices.map((slice, index) => {
+    const before = slices[(index + slices.length - 1) % slices.length].rarity;
+    const after = slices[(index + 1) % slices.length].rarity;
+    return { ...slice, lean: rarityRank(before) > rarityRank(after) ? "start" : "end" };
   });
 }
 
@@ -78,11 +88,16 @@ function wedgePath({ start, end }: Wedge) {
  * - minEdgeGap: it never stops nearer an edge than this, measured at the
  *   pointer's tip in Figma pixels, so it can stop a pixel or two short of the
  *   next wedge but never right on the line.
+ * - towardBetter: how often (0 to 1) a close call is on the edge next to the
+ *   better neighbouring tier, so it looks like it nearly got there (Mythic
+ *   just short of Legendary, Abysmal just past Ultra). The rest are on the
+ *   other edge. Only where in the wedge it stops changes, never the tier.
  */
 export const LANDING = {
   nearEdgeChance: 0.35,
   nearEdgeZone: 8,
   minEdgeGap: 1,
+  towardBetter: 0.8,
 };
 
 /**
@@ -96,15 +111,16 @@ function edgeGap(width: number) {
   return Math.min(((LANDING.minEdgeGap / POINTER.tip) * 180) / Math.PI, width * 0.25);
 }
 
-function landingAngle({ start, end }: Wedge, spot: LandingSpot) {
+function landingAngle({ start, end, lean }: Wedge, spot: LandingSpot) {
   const width = end - start;
   const gap = edgeGap(width);
   if (spot === "middle") return start + width / 2 + (Math.random() - 0.5) * width * 0.2;
   if (spot === "edge" || Math.random() < LANDING.nearEdgeChance) {
-    // A near miss: just inside one edge or the other.
+    // A near miss: just inside one edge, usually the one by the better tier.
     const zone = Math.min(((LANDING.nearEdgeZone / POINTER.tip) * 180) / Math.PI, width * 0.25);
     const offset = gap + Math.random() * Math.max(0, zone - gap);
-    return Math.random() < 0.5 ? start + offset : end - offset;
+    const atStart = (lean === "start") === Math.random() < LANDING.towardBetter;
+    return atStart ? start + offset : end - offset;
   }
   return start + gap + Math.random() * (width - gap * 2);
 }
@@ -116,9 +132,68 @@ function landingAngle({ start, end }: Wedge, spot: LandingSpot) {
  */
 const POINTER_HALF_ANGLE = (Math.atan2(POINTER.halfWidth, POINTER.base) * 180) / Math.PI;
 const POINTER_GAP = 1.2;
+const FULL_SPACING = 2 * POINTER_HALF_ANGLE + POINTER_GAP;
 
 /** How long a lucky pick's pointers take to fan out from their shared start, in milliseconds. */
 const FAN_OUT_MS = 350;
+
+/**
+ * A lucky pick's pointers land one after the other, in a random order. Tweak these and test what feels right.
+ *
+ * - delayMs: how much later each pointer lands than the one before.
+ * - creep: how far, at most, in degrees, a later pointer keeps creeping on
+ *   after the one before has stopped (less if the pointer behind it is close,
+ *   so they still never touch).
+ * - minCreep: the least creep that still reads as landing later. The random
+ *   order is picked from the orders that give every later pointer at least
+ *   this much (when pointers are packed tight, the front one has to stop
+ *   before the one right behind it).
+ * - creepFrom: when the creeping starts, as a share of the spin (it blends in
+ *   while everything is still turning).
+ */
+export const LUCKY_LANDING = { delayMs: 500, creep: 30, creepFrom: 0.55, minCreep: 8 };
+
+/**
+ * The order the pointers land in (random, among the orders that let each one
+ * visibly land after the last), and how far each creeps into its spot.
+ * A pointer creeping in must keep clear of the one behind it: if that one has
+ * already landed, by the room between them; if it lands later, it's creeping
+ * too, so by its own creep plus the room.
+ */
+function landingPlan(targets: number[]): { order: number[]; creeps: number[] } {
+  const count = targets.length;
+  const all = targets.map((_, index) => index);
+  if (count < 2) return { order: all, creeps: all.map(() => 0) };
+  const round = [...all].sort((a, b) => (((targets[a] % 360) + 360) % 360) - (((targets[b] % 360) + 360) % 360));
+  const behind = all.map((index) => round[(round.indexOf(index) + count - 1) % count]);
+  const room = all.map((index) => Math.max(0, ((((targets[index] - targets[behind[index]]) % 360) + 360) % 360) - FULL_SPACING));
+
+  const creepsFor = (order: number[]) => {
+    const creeps = all.map(() => 0);
+    for (const index of [...order].reverse()) {
+      const place = order.indexOf(index);
+      if (place === 0) continue;
+      const before = behind[index];
+      const limit = order.indexOf(before) < place ? room[index] : creeps[before] + room[index];
+      creeps[index] = Math.min(LUCKY_LANDING.creep, limit);
+    }
+    return creeps;
+  };
+
+  const orders: number[][] = [];
+  const permute = (prefix: number[]) => {
+    if (prefix.length === count) orders.push(prefix);
+    else all.filter((index) => !prefix.includes(index)).forEach((index) => permute([...prefix, index]));
+  };
+  permute([]);
+  for (let i = orders.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [orders[i], orders[j]] = [orders[j], orders[i]];
+  }
+  const leastCreep = (order: number[]) => Math.min(...creepsFor(order).filter((_, index) => order.indexOf(index) > 0));
+  const order = orders.find((candidate) => leastCreep(candidate) >= LUCKY_LANDING.minCreep) ?? orders.reduce((best, candidate) => (leastCreep(candidate) > leastCreep(best) ? candidate : best));
+  return { order, creeps: creepsFor(order) };
+}
 
 /**
  * Where each pointer lands. Pointers never overlap: they're placed again
@@ -128,8 +203,6 @@ const FAN_OUT_MS = 350;
  * Abysmals) can't fit full-size pointers at all; those overlap as little as
  * possible. They're never drawn smaller, which would give a good roll away.
  */
-const FULL_SPACING = 2 * POINTER_HALF_ANGLE + POINTER_GAP;
-
 function cyclicDistance(a: number, b: number) {
   const d = (((a - b) % 360) + 360) % 360;
   return Math.min(d, 360 - d);
@@ -195,7 +268,8 @@ function pointerLayout(landing: Wedge[], spot: LandingSpot): number[] {
  * starts the pointers from wherever they are, so skip can take over a spin
  * already running. A lucky pick's three pointers set off together from the
  * same spot, fan out straight away to how they'll land, and go round together
- * from there, so they never overlap.
+ * from there, so they never overlap. They land one after the other (see
+ * LUCKY_LANDING).
  */
 export function RarityWheel({
   odds,
@@ -217,12 +291,14 @@ export function RarityWheel({
   const anglesRef = useRef<number[]>([]);
   const landedRef = useRef(false);
   const onStopRef = useRef(onStop);
-  const slices = useMemo(() => wedges(odds).filter((wedge) => wedge.end > wedge.start), [odds]);
+  const slices = useMemo(() => wedges(odds), [odds]);
   const resultsKey = results.join(",");
   // Each round has its own wheel, so where the pointers land is picked once.
-  const [targets] = useState(() => {
+  const [plan] = useState(() => {
     const landing = results.map((tier) => slices.find((slice) => slice.rarity === tier));
-    return landing.every((wedge) => wedge) ? pointerLayout(landing as Wedge[], spot) : null;
+    if (!landing.every((wedge) => wedge)) return null;
+    const targets = pointerLayout(landing as Wedge[], spot);
+    return { targets, ...landingPlan(targets) };
   });
 
   useLayoutEffect(() => {
@@ -232,7 +308,8 @@ export function RarityWheel({
   useEffect(() => {
     const count = resultsKey.split(",").length;
     const hands = handsRef.current.slice(0, count);
-    if (!spin || !targets || hands.some((hand) => !hand)) return;
+    if (!spin || !plan || hands.some((hand) => !hand)) return;
+    const { targets, order: landingOrder, creeps } = plan;
 
     // The pointers are turned straight on the page, once a frame, without React.
     const turnTo = (index: number, angle: number) => {
@@ -258,22 +335,32 @@ export function RarityWheel({
     const leadFrom = anglesRef.current[lead] ?? 0;
     // The first time past `from` that the lead points at its target, plus the extra full turns.
     const leadEnd = targets[lead] + 360 * Math.ceil((leadFrom - targets[lead]) / 360) + (still ? 0 : 360 * settings.turns);
-    const offsets = targets.map((target, index) => {
-      const from = (anglesRef.current[index] ?? 0) - leadFrom;
-      return { from, end: (((target - targets[lead]) % 360) + 360) % 360 };
+    const ends = targets.map((target) => (((target - targets[lead]) % 360) + 360) % 360);
+    // Landing one after the other (see landingPlan): a later pointer rides
+    // along a little behind its spot and creeps on into it after the one
+    // before stops.
+    const offsets = targets.map((_, index) => {
+      const place = landingOrder.indexOf(index);
+      const creep = creeps[index];
+      return { from: (anglesRef.current[index] ?? 0) - leadFrom, end: ends[index] - creep, creep, landsAt: duration + (duration > 0 ? place * LUCKY_LANDING.delayMs : 0) };
     });
+    const lastLanding = Math.max(...offsets.map(({ landsAt }) => landsAt));
+    const creepStart = duration * LUCKY_LANDING.creepFrom;
     const startTime = performance.now();
     let frame = 0;
 
     const step = (now: number) => {
       // A frame's time can be a hair before the spin started.
       const elapsed = Math.max(0, now - startTime);
-      const moving = elapsed < duration;
-      const turned = moving ? 1 - (1 - elapsed / duration) ** settings.slowdown : 1;
-      const fan = moving ? Math.min(1, elapsed / Math.min(FAN_OUT_MS, duration)) : 1;
+      const moving = elapsed < lastLanding;
+      const turned = elapsed < duration ? 1 - (1 - elapsed / duration) ** settings.slowdown : 1;
+      const fan = elapsed < duration ? Math.min(1, elapsed / Math.min(FAN_OUT_MS, duration)) : 1;
       const fanned = fan * fan * (3 - 2 * fan);
       const leadAngle = leadFrom + (leadEnd - leadFrom) * turned;
-      offsets.forEach(({ from, end }, index) => turnTo(index, leadAngle + from + (end - from) * fanned));
+      offsets.forEach(({ from, end, creep, landsAt }, index) => {
+        const crept = elapsed < landsAt ? Math.min(1, Math.max(0, (elapsed - creepStart) / (landsAt - creepStart))) : 1;
+        turnTo(index, leadAngle + from + (end - from) * fanned + creep * crept * crept * (3 - 2 * crept));
+      });
       if (!moving) {
         landedRef.current = true;
         onStopRef.current();
@@ -283,7 +370,7 @@ export function RarityWheel({
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [spin, targets, resultsKey]);
+  }, [spin, plan, resultsKey]);
 
   const drawOrder = results.map((_, index) => index).sort((a, b) => Number(a === kept) - Number(b === kept));
   const pointer = `M${CENTER + POINTER.tip} ${CENTER}L${CENTER + POINTER.base} ${CENTER - POINTER.halfWidth}L${CENTER + POINTER.base} ${CENTER + POINTER.halfWidth}Z`;

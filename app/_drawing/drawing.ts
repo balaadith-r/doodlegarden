@@ -22,6 +22,7 @@ export const ANCHOR = { x: 121.89, y: 192.503 };
  */
 export const DRAWING_TO_WORLD = 0.4348;
 
+// globals.css picks out the signature pad's pen lines by this colour.
 export const INK = "#3e3e3e";
 export const PEN_WIDTH = 3.5;
 export const ERASER_WIDTH = 16;

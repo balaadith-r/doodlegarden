@@ -16,6 +16,8 @@ import { revealLock } from "./admin";
  *   sometimes a close call), Close call (always near an edge), or Middle.
  * - Lucky: the re-roll is a lucky pick (three pointers; the plant keeps the
  *   best). With a fixed tier, that's the best of the three.
+ * - Same wedge (lucky only): two or all three pointers land in the same tier
+ *   (the Land on tier, or a random one), to check they never overlap.
  * - Re-roll: resets the wheel for another go. Rolls here never touch the
  *   player's pity or lucky pick counters. When the pointer lands, that
  *   rarity is saved onto the plant (applyAdminRarity), so the latest plant
@@ -26,11 +28,21 @@ export function RevealAdminBar({ onReroll }: { onReroll: (results: Rarity[], spo
   const [landOn, setLandOn] = useState<Rarity | "random">("random");
   const [spot, setSpot] = useState<LandingSpot>("random");
   const [lucky, setLucky] = useState(false);
+  const [sharing, setSharing] = useState<0 | 2 | 3>(0);
 
   function reroll() {
     const odds = rarityEngine.odds;
     if (!lucky) {
       onReroll([landOn === "random" ? pickTier(odds) : landOn], spot);
+      return;
+    }
+    if (sharing) {
+      const tier = landOn === "random" ? pickTier(odds) : landOn;
+      // The odd one out (sharing two) is no higher, so the shared tier is kept.
+      const lower = RARITIES.filter((rarity) => rarityRank(rarity) <= rarityRank(tier) && rarity !== tier);
+      const results: Rarity[] = sharing === 3 || lower.length === 0 ? [tier, tier, tier] : [tier, tier];
+      if (results.length === 2) results.splice(Math.floor(Math.random() * 3), 0, pickTier(odds, lower));
+      onReroll(results, spot);
       return;
     }
     if (landOn === "random") {
@@ -73,6 +85,14 @@ export function RevealAdminBar({ onReroll }: { onReroll: (results: Rarity[], spo
       <label className="admin-bar-row">
         <input checked={lucky} onChange={(event) => setLucky(event.target.checked)} type="checkbox" />
         Lucky
+      </label>
+      <label className="admin-bar-row">
+        Same wedge
+        <select disabled={!lucky} onChange={(event) => setSharing(Number(event.target.value) as 0 | 2 | 3)} value={sharing}>
+          <option value={0}>Off</option>
+          <option value={2}>Two</option>
+          <option value={3}>All three</option>
+        </select>
       </label>
       <button className="admin-bar-button" onClick={reroll} type="button">
         Re-roll

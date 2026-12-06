@@ -188,7 +188,7 @@ button { font: inherit; }
 }
 /* Rarity colours, from the Figma inventory design. The two dark ones take
    paper-coloured text. Ultra Legendary cycles through the colour wheel where
-   motion is allowed; its static colour is the fallback everywhere else. */
+   motion is allowed; its static colour is the fallback everywhere else. abysmal og - a3421f*/ 
 :root { --rarity-abysmal: #a3421f; --rarity-common: #7cdb69; --rarity-rare: #67abff; --rarity-mythic: #ff2c2f; --rarity-legendary: #ffeb38; --rarity-ultra-legendary: #c3ff98; }
 /* A highlighter swipe behind the rarity name. Sized in em so it works at any
    font size: 18.57px tall and 2px above the letters at the card's 20px. The
@@ -512,6 +512,12 @@ button { font: inherit; }
 .signature-pad { aspect-ratio: 57.81 / 37.42; background: var(--paper); border: 1px solid var(--ink); cursor: crosshair; display: block; touch-action: none; user-select: none; -webkit-user-select: none; width: 100%; }
 .signature-pad.is-erasing { cursor: cell; }
 .signature-pad.is-locked { cursor: default; }
+/* The pad's lines are a fixed 4px on screen, however big the pad is: between
+   a signature's 1.4px on a card and the ~7px they'd be at the pad's size.
+   Only how the pad shows them: saved signatures, and every slot, are
+   unchanged. Pen lines are the INK-coloured paths and groups (eraser masks
+   are black). */
+.signature-pad [stroke="#3e3e3e"], .signature-pad [stroke="#3e3e3e"] path { stroke-width: 4px; vector-effect: non-scaling-stroke; }
 .signature-tools { margin-top: 12px; }
 .me-lock { font-family: var(--font-katibeh), serif; font-size: 36px; padding-top: 0.46em; width: 124px; }
 /* Locked looks greyed like a disabled button, but a tap unlocks it. */
