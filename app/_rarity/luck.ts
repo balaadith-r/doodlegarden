@@ -1,59 +1,30 @@
-import { createStoredJson } from "../_lib/stores";
-import { isRarity, type Rarity } from "./rarity";
+import { createPlayerStore, createStoredJson } from "../_lib/stores";
+import { isRarity } from "./rarity";
+import { ABYSMALS_PER_PICK, parseCounters, PITY_AT, type Counters, type LastRoll } from "./roll";
+
+export { ABYSMALS_PER_PICK, PITY_AT, type Counters };
 
 /**
- * The player's luck between rolls: the pity counter and lucky pick points.
- *
- * - Pity: rolls in a row without Legendary or better. The PITY_AT-th such
- *   roll is guaranteed Legendary or better, then it starts again.
- * - Lucky picks ("Abysmal luck"): every Abysmal kept earns a point;
- *   ABYSMALS_PER_PICK points make one lucky pick. The reveal offers it before
- *   SPIN: Use turns that plant's roll into the best of three (three
- *   pointers), Save keeps it for a later plant. Saved picks stack. A lucky
- *   pick is one roll for pity, like any other.
- *
- * TEMPORARY: kept in this browser like the rest of the pretend server. With
- * the backend (TODO 16) these counters live on the server, next to the roll,
- * so they can't be edited.
+ * The player's luck between rolls: the pity counter and lucky pick points
+ * (how they work: roll.ts). A guest's is kept in this browser; a signed-in
+ * player's lives on the server next to the roll, so it can't be edited (this
+ * copy is only for showing it, see player-data.ts).
  */
-export const PITY_AT = 25;
-export const ABYSMALS_PER_PICK = 3;
-
-export type Counters = {
-  /** Rolls since the last Legendary or better. */
-  sincePity: number;
-  /** Abysmals kept and not yet spent on lucky picks. */
-  abysmals: number;
-};
-
-export type Luck = Counters & {
-  /**
-   * The latest roll, until it's revealed: which plant, its tier, and the
-   * counters from just before it. A lucky pick re-rolls from there, and the
-   * reveal shows the counters from before (so the pop-up can't give away
-   * that this roll was an Abysmal).
-   */
-  lastRoll?: { plantId: string; rarity: Rarity; before: Counters; lucky: boolean };
-};
+export type Luck = Counters & { lastRoll?: LastRoll };
 
 const EMPTY: Luck = { sincePity: 0, abysmals: 0 };
 
-function parseLuck(stored: unknown): Luck {
+export function parseLuck(stored: unknown): Luck {
   if (typeof stored !== "object" || stored === null) return EMPTY;
-  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0);
-  const counters = (value: unknown): Counters => {
-    const { sincePity, abysmals } = (typeof value === "object" && value !== null ? value : {}) as Partial<Counters>;
-    return { sincePity: Math.min(count(sincePity), PITY_AT - 1), abysmals: count(abysmals) };
-  };
   const { lastRoll } = stored as Partial<Luck>;
   const last =
     typeof lastRoll === "object" && lastRoll !== null && typeof lastRoll.plantId === "string" && isRarity(lastRoll.rarity)
-      ? { plantId: lastRoll.plantId, rarity: lastRoll.rarity, before: counters(lastRoll.before), lucky: lastRoll.lucky === true }
+      ? { plantId: lastRoll.plantId, rarity: lastRoll.rarity, before: parseCounters(lastRoll.before), lucky: lastRoll.lucky === true }
       : undefined;
-  return { ...counters(stored), ...(last ? { lastRoll: last } : {}) };
+  return { ...parseCounters(stored), ...(last ? { lastRoll: last } : {}) };
 }
 
-export const luck = createStoredJson<Luck>("rarity:luck", EMPTY, parseLuck);
+export const luck = createPlayerStore(createStoredJson<Luck>("rarity:luck", EMPTY, parseLuck), EMPTY);
 
 /**
  * The counters to show on a plant's reveal: from before its roll while it's

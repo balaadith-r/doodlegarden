@@ -3,16 +3,17 @@ import { ANCHOR, BOX, DRAWING_TO_WORLD, FULL_BOX, perchPoints, type Bounds } fro
 import { drawingSvg, upgradeSvgDrawing } from "../_drawing/packed";
 import type { PlantArt } from "../_garden/garden-data";
 import { removeFromGarden } from "../_garden/layout";
-import { createStoredJson } from "../_lib/stores";
+import { createPlayerStore, createStoredJson } from "../_lib/stores";
+import { adminSetRarity, deletePlant as deletePlantOnServer, type PlantRow } from "./plant-actions";
 import { isRarity, type Rarity } from "../_rarity/rarity";
 
 /**
  * Every plant the player owns. Planting one does not use it up: it stays
  * here, and can stand on any number of tiles.
  *
- * TEMPORARY: kept in this browser's localStorage until there is a backend.
- * Same shape a server would return, so swapping the storage later does not
- * change the components that use it.
+ * A guest's are kept in this browser's localStorage. A signed-in player's
+ * are on the server (plant-actions.ts), loaded once the page knows who's
+ * signed in (player-data.ts); this is the copy the page shows.
  */
 export type InventoryPlant = {
   id: string;
@@ -75,7 +76,26 @@ export function readDrawing(entry: { drawing?: unknown; svg?: unknown }): string
   return null;
 }
 
-const inventory = createStoredJson<InventoryPlant[]>("garden:inventory", [], parsePlants);
+export const inventory = createPlayerStore(createStoredJson<InventoryPlant[]>("garden:inventory", [], parsePlants), []);
+
+/** A plant as the server sends it. */
+export function plantFromRow(row: PlantRow): InventoryPlant {
+  return {
+    id: row.id,
+    name: row.name,
+    drawing: row.drawing,
+    bounds: isBounds(row.bounds) ? row.bounds : FULL_BOX,
+    rarity: isRarity(row.rarity) ? row.rarity : "common",
+    ...(row.lucky_rolls && row.lucky_rolls.every(isRarity) ? { luckyRolls: row.lucky_rolls } : {}),
+    artist: null,
+    createdAt: Date.parse(row.created_at),
+  };
+}
+
+/** Puts a plant the server just made or changed into the player's copy. */
+export function upsertPlant(plant: InventoryPlant) {
+  inventory.update((current) => (current.some((entry) => entry.id === plant.id) ? current.map((entry) => (entry.id === plant.id ? plant : entry)) : [...current, plant]));
+}
 
 export const useInventory = inventory.useValue;
 export const readInventory = inventory.get;
@@ -103,8 +123,8 @@ export function addCopiedPlant(plant: Pick<InventoryPlant, "name" | "drawing" | 
 }
 
 /**
- * A lucky pick used on a new plant's reveal: its rarity becomes the best of
- * the three rolls. Part of the pretend server (the engine calls it).
+ * A lucky pick used on a guest's new plant's reveal: its rarity becomes the
+ * best of the three rolls (engine.ts calls it).
  */
 export function setRolledRarity(plantId: string, rarity: Rarity, luckyRolls: Rarity[]) {
   inventory.update((current) => current.map((plant) => (plant.id === plantId ? { ...plant, rarity, luckyRolls } : plant)));
@@ -119,12 +139,23 @@ export function setRolledRarity(plantId: string, rarity: Rarity, luckyRolls: Rar
 export function applyAdminRarity(plantId: string, rarity: Rarity) {
   if (!ADMIN_TOOLS || !isRarity(rarity)) return;
   inventory.update((current) => current.map((plant) => (plant.id === plantId && plant.rarity !== rarity ? { ...plant, rarity } : plant)));
+  if (inventory.isPlayer()) void adminSetRarity(plantId, rarity);
 }
 
 /** Deletes a plant for good, clearing every tile it stands on. */
 export function deletePlant(id: string) {
+  const before = inventory.get();
   removeFromGarden(id);
   inventory.update((current) => current.filter((plant) => plant.id !== id));
+  // A signed-in player's server deletes it (and clears its tiles); if that
+  // fails, the plant comes back.
+  if (inventory.isPlayer()) {
+    void deletePlantOnServer(id)
+      .catch(() => ({ ok: false }))
+      .then(({ ok }) => {
+        if (!ok && inventory.isPlayer()) inventory.set(before);
+      });
+  }
 }
 
 export function svgDataUrl(svg: string) {

@@ -89,7 +89,7 @@ export function createStoredJson<T>(key: string, empty: T, parse: (stored: unkno
     return useSyncExternalStore(subscribe, get, () => empty);
   }
 
-  return { get, set, update, useValue };
+  return { get, set, update, useValue, subscribe };
 }
 
 /** A value shared between components for this page session only (not saved). */
@@ -108,14 +108,16 @@ export function createMemoryValue<T>(initial: T) {
 
   function subscribe(listener: () => void) {
     listeners.add(listener);
-    return () => listeners.delete(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   }
 
   function useValue() {
     return useSyncExternalStore(subscribe, get, () => initial);
   }
 
-  return { get, set, useValue };
+  return { get, set, useValue, subscribe };
 }
 
 const noSubscription = () => () => {};
@@ -131,4 +133,75 @@ export function useHydrated() {
     () => true,
     () => false,
   );
+}
+
+/**
+ * Whose game data the page shows: "loading" until it's known, "guest" (saved
+ * in this browser), or a signed-in player's id (saved on the server).
+ * account.ts sets it; nothing else should.
+ */
+export const dataOwner = createMemoryValue<"loading" | "guest" | { id: string }>("loading");
+
+/**
+ * Game data that a guest keeps in this browser and a signed-in player keeps
+ * on the server. Reading gives whichever applies: the browser copy for a
+ * guest, the player's (loaded from the server, see player-data.ts) once
+ * signed in, and `empty` while either is still loading.
+ *
+ * `set` and `update` change what's shown: for a guest that's also what's
+ * saved; for a player the caller saves it with a server action (the server
+ * checks it, and its answer replaces this copy with `setPlayer`).
+ */
+export function createPlayerStore<T>(local: ReturnType<typeof createStoredJson<T>>, empty: T) {
+  const listeners = new Set<() => void>();
+  let player: { id: string; value: T } | null = null;
+
+  function owner() {
+    const current = dataOwner.get();
+    return current === "loading" ? null : current;
+  }
+
+  function isPlayer() {
+    return typeof owner() === "object" && owner() !== null;
+  }
+
+  function get(): T {
+    const current = owner();
+    if (current === null) return empty;
+    if (current === "guest") return local.get();
+    return player?.id === current.id ? player.value : empty;
+  }
+
+  /** The signed-in player's copy, as the server last sent it (or after a change the server will save). */
+  function setPlayer(id: string, value: T) {
+    player = { id, value };
+    listeners.forEach((listener) => listener());
+  }
+
+  function set(value: T) {
+    const current = owner();
+    if (current === "guest") local.set(value);
+    else if (current !== null) setPlayer(current.id, value);
+  }
+
+  function update(change: (value: T) => T) {
+    set(change(get()));
+  }
+
+  function subscribe(listener: () => void) {
+    listeners.add(listener);
+    const stopOwner = dataOwner.subscribe(listener);
+    const stopLocal = local.subscribe(listener);
+    return () => {
+      listeners.delete(listener);
+      stopOwner();
+      stopLocal();
+    };
+  }
+
+  function useValue() {
+    return useSyncExternalStore(subscribe, get, () => empty);
+  }
+
+  return { get, set, update, setPlayer, isPlayer, useValue, subscribe };
 }

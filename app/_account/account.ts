@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { Stroke } from "../_drawing/drawing";
-import { createMemoryValue } from "../_lib/stores";
+import { loadPlayerData } from "../_lib/player-data";
+import { createMemoryValue, dataOwner } from "../_lib/stores";
 import { supabaseBrowser } from "../_lib/supabase/browser";
 import { adminDeleteProfile, createProfile, savePins, updateProfile as saveProfile, type ActionResult, type ProfileRow } from "./account-actions";
 import { nameProblem, NAME_CHANGES, PIN_SLOTS, RESERVED_NAMES, USERNAME_MAX, USERNAME_MIN, type NameCheck } from "./account-rules";
@@ -49,8 +50,20 @@ let state: AccountState = LOADING;
 const listeners = new Set<() => void>();
 let started = false;
 
+/** The signed-in player's id, once their profile is loaded. */
+let playerId: string | null = null;
+
 function setState(next: AccountState) {
   state = next;
+  // Whose game the page shows: a player with a profile plays from the server;
+  // anyone else (signed out, or still filling in details) plays as a guest.
+  const owner = next.status === "loading" ? "loading" : next.status === "ready" && playerId ? { id: playerId } : "guest";
+  const current = dataOwner.get();
+  const same = typeof owner === "object" && typeof current === "object" ? owner.id === current.id : owner === current;
+  if (!same) {
+    dataOwner.set(owner);
+    if (typeof owner === "object") void loadPlayerData(owner.id);
+  }
   listeners.forEach((listener) => listener());
 }
 
@@ -72,6 +85,7 @@ async function loadProfile(userId: string, email: string) {
   loadingFor = userId;
   const { data, error } = await supabaseBrowser().from("profiles").select("id, username, signature, name_changes_left, pinned, created_at").eq("id", userId).maybeSingle<ProfileRow>();
   if (loadingFor !== userId) return;
+  playerId = userId;
   if (error) {
     // Couldn't reach the database: treat as signed out for now rather than
     // offering to make a second profile.
@@ -91,6 +105,7 @@ function start() {
     const user = session?.user;
     if (!user) {
       loadingFor = null;
+      playerId = null;
       setState({ status: "guest" });
       return;
     }

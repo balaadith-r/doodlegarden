@@ -1,7 +1,21 @@
 "use client";
 
+import { adminSetLuck } from "../_inventory/plant-actions";
 import { adminResetLimits, useLimitLeft } from "../_lib/daily-limits";
-import { ABYSMALS_PER_PICK, luck, luckyPicks, PITY_AT, useLuck } from "../_rarity/luck";
+import { applyPlayerLuck } from "../_rarity/engine";
+import { ABYSMALS_PER_PICK, luck, luckyPicks, PITY_AT, useLuck, type Counters } from "../_rarity/luck";
+
+/** A guest's luck is changed here; a signed-in player's on the server (dev only). */
+async function change(change: { counters?: Counters; resetLimit?: boolean }) {
+  if (!luck.isPlayer()) {
+    if (change.counters) luck.update((current) => ({ ...current, ...change.counters }));
+    if (change.resetLimit) adminResetLimits();
+    return;
+  }
+  const result = await adminSetLuck(change);
+  if (result) applyPlayerLuck(result);
+  if (change.resetLimit) adminResetLimits();
+}
 
 /**
  * Admin tools on Plant New (only rendered when ADMIN_TOOLS is on), for
@@ -29,13 +43,13 @@ export function LuckAdminBar() {
       <span>
         Left today: {plants.left} plants, {donations.left} donations
       </span>
-      <button className="admin-bar-button" onClick={() => luck.set({ ...state, abysmals: state.abysmals + ABYSMALS_PER_PICK })} type="button">
+      <button className="admin-bar-button" onClick={() => void change({ counters: { sincePity: state.sincePity, abysmals: state.abysmals + ABYSMALS_PER_PICK } })} type="button">
         +3 Abysmals
       </button>
-      <button className="admin-bar-button" onClick={() => luck.set({ ...state, sincePity: PITY_AT - 1 })} type="button">
+      <button className="admin-bar-button" onClick={() => void change({ counters: { sincePity: PITY_AT - 1, abysmals: state.abysmals } })} type="button">
         Pity next
       </button>
-      <button className="admin-bar-button" onClick={adminResetLimits} type="button">
+      <button className="admin-bar-button" onClick={() => void change({ resetLimit: true })} type="button">
         Reset limits
       </button>
     </div>

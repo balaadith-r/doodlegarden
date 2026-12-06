@@ -3,13 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
-import { addPlant, newId, svgDataUrl } from "../_inventory/inventory";
+import { svgDataUrl } from "../_inventory/inventory";
 import { rarityEngine } from "../_rarity/engine";
 import { packStrokes } from "./packed";
 import { pendingReveal } from "../_rarity/pending-reveal";
 import { diamondPoints, gridToWorld, TILE_HALF_HEIGHT } from "../_garden/geometry";
 import { ANCHOR, BOX, DRAWING_TO_WORLD, drawingToSvg, hasInk, INK, inkBounds, isBigEnough, PEN_WIDTH, strokePath, strokesMarkup, type Stroke, type Tool } from "./drawing";
-import { DAILY_LIMITS, limitLeft, spendLimit, useLimitLeft } from "../_lib/daily-limits";
+import { DAILY_LIMITS, limitLeft, useLimitLeft } from "../_lib/daily-limits";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { LuckAdminBar } from "../_admin/luck-admin-bar";
 import { useStrokeInput } from "./stroke-input";
@@ -126,7 +126,8 @@ export function PlantCreator() {
   // Either one shows a note under the greyed Create.
   const limitReached = plantsToday.left <= 0;
   const tooSmall = hasInk(strokes) && !isBigEnough(strokes);
-  const note = limitReached ? `Daily limit of ${DAILY_LIMITS.plants} plants reached` : tooSmall ? "Plant too small" : null;
+  const [failed, setFailed] = useState(false);
+  const note = limitReached ? `Daily limit of ${DAILY_LIMITS.plants} plants reached` : tooSmall ? "Plant too small" : failed ? "Couldn't save, try again" : null;
   const canCreate = isBigEnough(strokes) && name.trim().length > 0 && !creating && plantsToday.left > 0;
 
   // There is nothing to erase on an empty canvas, so emptying it (by erasing,
@@ -171,17 +172,17 @@ export function PlantCreator() {
     if (!canCreate) return;
     if (limitLeft("plants").left <= 0) return;
     setCreating(true);
+    setFailed(false);
     try {
       // Saved as packed strokes; the SVG is rebuilt from them exactly.
-      const drawing = { id: newId(), name: name.trim(), drawing: packStrokes(strokes), bounds: inkBounds(strokes) };
-      const { rarity } = await rarityEngine.roll(drawing);
-      const plant = addPlant({ ...drawing, rarity });
-      spendLimit("plants");
+      const plant = await rarityEngine.create({ name: name.trim(), drawing: packStrokes(strokes), bounds: inkBounds(strokes) });
       reset();
       pendingReveal.set(plant.id);
+    } catch {
+      // Couldn't save (offline, say): the drawing stays put and Create can be
+      // pressed again.
+      setFailed(true);
     } finally {
-      // If the roll fails (once it is a server call), the drawing stays put
-      // and Create can be pressed again.
       setCreating(false);
     }
   }

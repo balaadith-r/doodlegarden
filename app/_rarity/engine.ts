@@ -1,26 +1,23 @@
 import type { Bounds } from "../_drawing/drawing";
-import { setRolledRarity } from "../_inventory/inventory";
-import { luck, ABYSMALS_PER_PICK, PITY_AT, type Counters } from "./luck";
-import { RARITIES, rarityRank, type Rarity } from "./rarity";
+import { addPlant, inventory, newId, plantFromRow, setRolledRarity, upsertPlant, type InventoryPlant } from "../_inventory/inventory";
+import { createPlant as createPlantOnServer, spendLuckyPick as spendLuckyPickOnServer, type PlantResult, type PlayerLuck } from "../_inventory/plant-actions";
+import { limitLeft, limitLog, spendLimit } from "../_lib/daily-limits";
+import { luck } from "./luck";
+import { RARITIES, type Rarity } from "./rarity";
+import { luckyPickFor, ODDS, rollFor, type RarityOdds } from "./roll";
 
-/**
- * How likely each tier is. Any positive numbers work: each tier's chance is its
- * share of the total, so they don't have to add up to 100.
- */
-export type RarityOdds = Record<Rarity, number>;
+export { ODDS, pickTier, type RarityOdds } from "./roll";
 
-/** Everything the engine is told about the plant being created. */
-export type RarityRollInput = {
-  /** The new plant's id: a lucky pick can be used on it until it's revealed. */
-  id: string;
+/** A new plant's drawing, as Create hands it over. */
+export type NewPlant = {
   name: string;
-  /** The drawing's strokes, packed (app/_drawing/packed.ts: unpackStrokes reads them). */
+  /** The drawing's strokes, packed (app/_drawing/packed.ts). */
   drawing: string;
-  /** Where the ink is inside the drawing box. */
+  /** Where the ink is inside the drawing box (the server works it out again for itself). */
   bounds: Bounds;
 };
 
-/** What the engine decides for that plant. */
+/** What a roll decided. */
 export type RarityRollResult = {
   rarity: Rarity;
   /** A lucky pick: the three pointers' tiers, in the order they go off. `rarity` is the best of them. */
@@ -30,107 +27,60 @@ export type RarityRollResult = {
 };
 
 /**
- * The one place rarity comes from. The rest of the game only talks to this
- * shape:
- * - Create calls `roll` once for each new plant and saves the result with it.
- * - The reveal wheel and the rarity index draw `odds`.
+ * The one place plants and their rarity come from. Pure luck: the drawing
+ * never changes the odds (roll.ts has the roll, pity and lucky picks).
  *
- * To plug in the real engine, write one with these two members and point
- * `rarityEngine` at it below. `roll` already returns a promise, so it can be a
- * call to a server; once there is one, the roll must happen there, or players
- * could pick their own rarity.
+ * - A signed-in player's plant is made and rolled on the server
+ *   (plant-actions.ts), from counters only the server can change, so nobody
+ *   can choose their own rarity.
+ * - A guest's is rolled here in their browser. That's fine: a guest's plants
+ *   never leave this browser or carry over to an account (TODO 75).
  */
-export type RarityEngine = {
-  odds: RarityOdds;
-  roll(input: RarityRollInput): Promise<RarityRollResult>;
+export const rarityEngine = {
+  odds: ODDS as RarityOdds,
+
+  /** Makes a plant from a drawing (Create): rolls it, saves it, counts it for the daily limit. */
+  async create(input: NewPlant): Promise<InventoryPlant> {
+    if (inventory.isPlayer()) return applied(await createPlantOnServer({ name: input.name, drawing: input.drawing }));
+    if (limitLeft("plants").left <= 0) throw new Error("limit");
+    const id = newId();
+    const outcome = rollFor(id, luck.get());
+    luck.set({ ...outcome.counters, lastRoll: outcome.lastRoll });
+    spendLimit("plants");
+    return addPlant({ id, ...input, rarity: outcome.rarity });
+  },
+
   /**
    * Spends a lucky pick on the plant just created (before its reveal): its
-   * roll becomes the first of three, and the plant keeps the best. Saves the
-   * new rarity onto the plant.
+   * roll becomes the first of three, and the plant keeps the best.
    */
-  spendLuckyPick(plantId: string): Promise<RarityRollResult>;
-};
-
-/**
- * The odds, as weights out of 1,000. Each tier's chance is its share of the
- * total: Abysmal 10%, Common 45%, Rare 27%, Mythic 11%, Legendary 5.5%,
- * Ultra Legendary 1.5% (TODO 72). Simulated with pity and lucky spins: a
- * Legendary or better every few days and an Ultra about every 53 plants
- * (two weeks at ~4 plants a day), and a lucky spin about every 31 plants.
- */
-export const ODDS: RarityOdds = {
-  abysmal: 100,
-  common: 450,
-  rare: 270,
-  mythic: 110,
-  legendary: 55,
-  "ultra-legendary": 15,
-};
-
-/** Legendary or better: what pity guarantees. */
-const PITY_TIERS: Rarity[] = ["legendary", "ultra-legendary"];
-
-/** One weighted pick, nothing saved. Also used by the admin re-roll. */
-export function pickTier(odds: RarityOdds, tiers: readonly Rarity[] = RARITIES): Rarity {
-  const total = tiers.reduce((sum, rarity) => sum + Math.max(0, odds[rarity]), 0);
-  let roll = Math.random() * total;
-  for (const rarity of tiers) {
-    roll -= Math.max(0, odds[rarity]);
-    if (roll < 0) return rarity;
-  }
-  return tiers[tiers.length - 1];
-}
-
-const best = (tiers: Rarity[]) => tiers.reduce((a, b) => (rarityRank(b) > rarityRank(a) ? b : a));
-
-/**
- * Pure luck: the drawing doesn't change the odds. Pity and lucky picks are
- * tracked per player (luck.ts).
- *
- * TEMPORARY: runs in the browser with the rest of the pretend server. With
- * the backend (TODO 16) this exact logic moves to the server, which keeps the
- * counters, so nobody can choose their own rarity.
- */
-const isPity = (rarity: Rarity) => PITY_TIERS.includes(rarity);
-
-/** The counters after a roll that kept `rarity`, from the counters before it. */
-function countersAfter(before: Counters, rarity: Rarity, spentPick: boolean): Counters {
-  return {
-    sincePity: isPity(rarity) ? 0 : before.sincePity + 1,
-    abysmals: before.abysmals - (spentPick ? ABYSMALS_PER_PICK : 0) + (rarity === "abysmal" ? 1 : 0),
-  };
-}
-
-const engine: RarityEngine = {
-  odds: ODDS,
-  async roll({ id }) {
-    const state = luck.get();
-    const before = { sincePity: state.sincePity, abysmals: state.abysmals };
-    let rarity = pickTier(ODDS);
-    // The PITY_AT-th roll in a row without Legendary or better gets one
-    // (Legendary or Ultra, by their odds).
-    const pity = before.sincePity >= PITY_AT - 1 && !isPity(rarity);
-    if (pity) rarity = pickTier(ODDS, PITY_TIERS);
-    luck.set({ ...countersAfter(before, rarity, false), lastRoll: { plantId: id, rarity, before, lucky: false } });
-    return { rarity, ...(pity ? { pity } : {}) };
-  },
-
-  async spendLuckyPick(plantId) {
-    const state = luck.get();
-    const last = state.lastRoll;
-    if (!last || last.plantId !== plantId || last.lucky || last.before.abysmals < ABYSMALS_PER_PICK) throw new Error("No lucky pick to use on this plant.");
-    const rolls = [last.rarity, pickTier(ODDS), pickTier(ODDS)];
-    let rarity = best(rolls);
-    // Pity still guarantees the best pointer (the first roll already had it).
-    const pity = last.before.sincePity >= PITY_AT - 1 && !isPity(rarity);
-    if (pity) rolls[rolls.indexOf(rarity)] = rarity = pickTier(ODDS, PITY_TIERS);
-    luck.set({ ...countersAfter(last.before, rarity, true), lastRoll: { ...last, rarity, lucky: true } });
-    setRolledRarity(plantId, rarity, rolls);
-    return { rarity, luckyRolls: rolls, ...(pity ? { pity } : {}) };
+  async spendLuckyPick(plantId: string): Promise<RarityRollResult> {
+    if (inventory.isPlayer()) {
+      const plant = applied(await spendLuckyPickOnServer(plantId));
+      return { rarity: plant.rarity, luckyRolls: plant.luckyRolls };
+    }
+    const outcome = luckyPickFor(plantId, luck.get().lastRoll);
+    if (!outcome?.luckyRolls) throw new Error("No lucky pick to use on this plant.");
+    luck.set({ ...outcome.counters, lastRoll: outcome.lastRoll });
+    setRolledRarity(plantId, outcome.rarity, outcome.luckyRolls);
+    return { rarity: outcome.rarity, luckyRolls: outcome.luckyRolls, ...(outcome.pity ? { pity: true } : {}) };
   },
 };
 
-export const rarityEngine: RarityEngine = engine;
+/** A signed-in player's luck and limit, as the server just sent them. */
+export function applyPlayerLuck({ plantTimes, ...counters }: PlayerLuck) {
+  luck.set(counters);
+  limitLog.update((current) => ({ ...current, plants: plantTimes }));
+}
+
+/** Takes in the server's answer: the plant (new or changed) and the luck after it. */
+function applied(result: PlantResult): InventoryPlant {
+  if (!result.ok) throw new Error(result.reason);
+  applyPlayerLuck(result.luck);
+  const plant = plantFromRow(result.plant);
+  upsertPlant(plant);
+  return plant;
+}
 
 function oddsTotal(odds: RarityOdds) {
   return RARITIES.reduce((total, rarity) => total + Math.max(0, odds[rarity]), 0);
