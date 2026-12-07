@@ -4,6 +4,7 @@ import { drawingSvg, upgradeSvgDrawing } from "../_drawing/packed";
 import type { PlantArt } from "../_garden/garden-data";
 import { removeFromGarden } from "../_garden/layout";
 import { createPlayerStore, createStoredJson } from "../_lib/stores";
+import type { CopyRow } from "../_nursery/copies";
 import { adminSetRarity, deletePlant as deletePlantOnServer, type PlantRow } from "./plant-actions";
 import { isRarity, type Rarity } from "../_rarity/rarity";
 
@@ -92,6 +93,23 @@ export function plantFromRow(row: PlantRow): InventoryPlant {
   };
 }
 
+/** A Nursery copy as the server sends it, with its artist's current name and signature. Null if its listing is gone. */
+export function plantFromCopy(row: CopyRow): InventoryPlant | null {
+  const listing = row.listing;
+  if (!listing) return null;
+  return {
+    id: row.id,
+    name: listing.name,
+    drawing: listing.drawing,
+    bounds: isBounds(listing.bounds) ? listing.bounds : FULL_BOX,
+    rarity: isRarity(listing.rarity) ? listing.rarity : "common",
+    artist: listing.artist?.username ?? "",
+    ...(listing.artist ? { signature: listing.artist.signature } : {}),
+    listingId: listing.id,
+    createdAt: Date.parse(row.created_at),
+  };
+}
+
 /** Puts a plant the server just made or changed into the player's copy. */
 export function upsertPlant(plant: InventoryPlant) {
   inventory.update((current) => (current.some((entry) => entry.id === plant.id) ? current.map((entry) => (entry.id === plant.id ? plant : entry)) : [...current, plant]));
@@ -108,16 +126,6 @@ export function newId() {
 
 export function addPlant(plant: Pick<InventoryPlant, "id" | "name" | "drawing" | "bounds" | "rarity">): InventoryPlant {
   const created: InventoryPlant = { ...plant, artist: null, createdAt: Date.now() };
-  inventory.update((current) => [...current, created]);
-  return created;
-}
-
-/**
- * A copy of another artist's plant, added from the Nursery. It keeps their
- * name on it (it is never "Original"), and remembers the listing it came from.
- */
-export function addCopiedPlant(plant: Pick<InventoryPlant, "name" | "drawing" | "bounds" | "rarity" | "signature"> & { artist: string; listingId: string }): InventoryPlant {
-  const created: InventoryPlant = { ...plant, id: newId(), createdAt: Date.now() };
   inventory.update((current) => [...current, created]);
   return created;
 }

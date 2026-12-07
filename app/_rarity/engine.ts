@@ -68,9 +68,9 @@ export const rarityEngine = {
 };
 
 /** A signed-in player's luck and limit, as the server just sent them. */
-export function applyPlayerLuck({ plantTimes, ...counters }: PlayerLuck) {
+export function applyPlayerLuck({ plantTimes, donationTimes, ...counters }: PlayerLuck) {
   luck.set(counters);
-  limitLog.update((current) => ({ ...current, plants: plantTimes }));
+  limitLog.set({ plants: plantTimes, donations: donationTimes });
 }
 
 /** Takes in the server's answer: the plant (new or changed) and the luck after it. */

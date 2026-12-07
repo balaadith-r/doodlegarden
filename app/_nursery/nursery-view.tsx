@@ -83,8 +83,9 @@ export function NurseryView() {
   const perPage = grid.columns * grid.rows;
   const result = useNurseryPage({ search, sort, show, page, perPage });
   const selected = selection && result.cards.some((card) => card.id === selection.id) ? selection : null;
-  const isEmpty = hydrated && result.isEmpty;
-  const noMatches = hydrated && !result.isEmpty && result.total === 0;
+  // Nothing is said about an empty Nursery or no matches until the page has arrived.
+  const isEmpty = hydrated && result.loaded && result.isEmpty;
+  const noMatches = hydrated && result.loaded && !result.isEmpty && result.total === 0;
   // Donating needs one of your own plants that isn't in the Nursery yet.
   const canDonate = useMemo(() => plants.some((plant) => plant.artist === null && !donated.has(plant.id)), [plants, donated]);
 

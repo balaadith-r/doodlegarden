@@ -3,6 +3,7 @@
 import { inkBounds, isBigEnough, type Bounds } from "../_drawing/drawing";
 import { unpackStrokes } from "../_drawing/packed";
 import { GRID_COLUMNS, GRID_ROWS } from "../_garden/geometry";
+import { lastDay, readState, writeState, type Placement } from "../_lib/player-state";
 import { supabaseAdmin, signedInPlayer } from "../_lib/supabase/server";
 import { isRarity, type Rarity } from "../_rarity/rarity";
 import { luckyPickFor, parseCounters, rollFor, type Counters, type LastRoll } from "../_rarity/roll";
@@ -18,7 +19,6 @@ import { luckyPickFor, parseCounters, rollFor, type Counters, type LastRoll } fr
 
 /** Same limits as the browser (daily-limits.ts, plant-creator.tsx). */
 const PLANTS_PER_DAY = 25;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const NAME_MAX = 20;
 /** A packed drawing longer than this isn't a real drawing (the database checks it too). */
 const DRAWING_MAX = 200_000;
@@ -33,53 +33,15 @@ export type PlantRow = {
   created_at: string;
 };
 
-export type Placement = { plantId: string; tile: { column: number; row: number } };
-
-/** What the browser shows of the player's luck and limit, after each change. */
-export type PlayerLuck = Counters & { lastRoll?: LastRoll; plantTimes: number[] };
-
-type StateRow = {
-  id: string;
-  since_pity: number;
-  abysmals: number;
-  last_roll: LastRoll | null;
-  plant_times: number[];
-  garden: Placement[];
-  version: number;
-};
+/** What the browser shows of the player's luck and limits, after each change. */
+export type PlayerLuck = Counters & { lastRoll?: LastRoll; plantTimes: number[]; donationTimes: number[] };
 
 export type PlantResult = { ok: true; plant: PlantRow; luck: PlayerLuck } | { ok: false; reason: "signed-out" | "invalid" | "limit" | "no-pick" | "busy" | "failed" };
 
 const PLANT_COLUMNS = "id, name, drawing, bounds, rarity, lucky_rolls, created_at";
-const STATE_COLUMNS = "id, since_pity, abysmals, last_roll, plant_times, garden, version";
 
-async function readState(id: string): Promise<StateRow> {
-  const { data } = await supabaseAdmin().from("player_state").select(STATE_COLUMNS).eq("id", id).maybeSingle<StateRow>();
-  return data ?? { id, since_pity: 0, abysmals: 0, last_roll: null, plant_times: [], garden: [], version: -1 };
-}
-
-/**
- * Saves the player's state, only if nobody else saved it since it was read
- * (version), so two rolls at once can't both use the same counters.
- */
-async function writeState(state: StateRow, change: Partial<StateRow>): Promise<boolean> {
-  const admin = supabaseAdmin();
-  if (state.version < 0) {
-    const { error } = await admin.from("player_state").insert({ ...state, ...change, version: 0 });
-    return !error;
-  }
-  const { data } = await admin
-    .from("player_state")
-    .update({ ...change, version: state.version + 1 })
-    .eq("id", state.id)
-    .eq("version", state.version)
-    .select("id")
-    .maybeSingle();
-  return data !== null;
-}
-
-function luckOf(counters: Counters, lastRoll: LastRoll | null, plantTimes: number[]): PlayerLuck {
-  return { ...counters, ...(lastRoll ? { lastRoll } : {}), plantTimes };
+function luckOf(counters: Counters, lastRoll: LastRoll | null, plantTimes: number[], donationTimes: number[]): PlayerLuck {
+  return { ...counters, ...(lastRoll ? { lastRoll } : {}), plantTimes, donationTimes };
 }
 
 /** Makes a plant: checks the drawing and the daily limit, rolls its rarity, saves both. */
@@ -94,7 +56,7 @@ export async function createPlant(input: { name: string; drawing: string }): Pro
 
   const state = await readState(id);
   const now = Date.now();
-  const plantTimes = state.plant_times.filter((time) => now - time < DAY_MS);
+  const plantTimes = lastDay(state.plant_times, now);
   if (plantTimes.length >= PLANTS_PER_DAY) return { ok: false, reason: "limit" };
 
   const plantId = crypto.randomUUID();
@@ -109,7 +71,7 @@ export async function createPlant(input: { name: string; drawing: string }): Pro
     .select(PLANT_COLUMNS)
     .single<PlantRow>();
   if (error || !data) return { ok: false, reason: "failed" };
-  return { ok: true, plant: data, luck: luckOf(outcome.counters, outcome.lastRoll, times) };
+  return { ok: true, plant: data, luck: luckOf(outcome.counters, outcome.lastRoll, times, state.donation_times) };
 }
 
 /** Spends a lucky pick on the plant just created (before its reveal): best of three. */
@@ -129,7 +91,7 @@ export async function spendLuckyPick(plantId: string): Promise<PlantResult> {
     .select(PLANT_COLUMNS)
     .single<PlantRow>();
   if (error || !data) return { ok: false, reason: "failed" };
-  return { ok: true, plant: data, luck: luckOf(outcome.counters, outcome.lastRoll, state.plant_times) };
+  return { ok: true, plant: data, luck: luckOf(outcome.counters, outcome.lastRoll, state.plant_times, state.donation_times) };
 }
 
 /**
@@ -141,8 +103,14 @@ export async function deletePlant(plantId: string): Promise<{ ok: boolean }> {
   const id = await signedInPlayer();
   if (!id || typeof plantId !== "string") return { ok: false };
   const admin = supabaseAdmin();
-  const { error } = await admin.from("plants").update({ deleted_at: new Date().toISOString() }).eq("id", plantId).eq("owner", id).is("deleted_at", null);
+  const deletedAt = new Date().toISOString();
+  // An original, or else a copy from the Nursery (same ids space: both uuids).
+  const { data: plant, error } = await admin.from("plants").update({ deleted_at: deletedAt }).eq("id", plantId).eq("owner", id).is("deleted_at", null).select("id");
   if (error) return { ok: false };
+  if (plant.length === 0) {
+    const { error: copyError } = await admin.from("copies").update({ deleted_at: deletedAt }).eq("id", plantId).eq("owner", id).is("deleted_at", null);
+    if (copyError) return { ok: false };
+  }
   const state = await readState(id);
   if (state.garden.some((placement) => placement.plantId === plantId)) {
     await writeState(state, { garden: state.garden.filter((placement) => placement.plantId !== plantId) });
@@ -167,8 +135,12 @@ export async function saveGarden(placements: Placement[]): Promise<{ ok: boolean
   if (tiles.size !== placements.length) return { ok: false };
   const ids = [...new Set(placements.map((placement) => placement.plantId))];
   if (ids.length > 0) {
-    const { data } = await supabaseAdmin().from("plants").select("id").eq("owner", id).is("deleted_at", null).in("id", ids);
-    if ((data?.length ?? 0) !== ids.length) return { ok: false };
+    // Originals and Nursery copies can both be planted.
+    const [plants, copies] = await Promise.all([
+      supabaseAdmin().from("plants").select("id").eq("owner", id).is("deleted_at", null).in("id", ids),
+      supabaseAdmin().from("copies").select("id").eq("owner", id).is("deleted_at", null).in("id", ids),
+    ]);
+    if ((plants.data?.length ?? 0) + (copies.data?.length ?? 0) !== ids.length) return { ok: false };
   }
   const garden = placements.map(({ plantId, tile }) => ({ plantId, tile: { column: tile.column, row: tile.row } }));
   // Only the garden changes, so no version check: it can't clash with a roll.
@@ -190,13 +162,14 @@ export async function adminSetRarity(plantId: string, rarity: Rarity): Promise<{
   return { ok: !error };
 }
 
-/** ADMIN: sets the luck counters, or forgets today's plants (resetLimit). */
+/** ADMIN: sets the luck counters, or forgets today's plants and donations (resetLimit). */
 export async function adminSetLuck(change: { counters?: Counters; resetLimit?: boolean }): Promise<PlayerLuck | null> {
   const id = await signedInPlayer();
   if (!adminOn() || !id) return null;
   const state = await readState(id);
   const counters = change.counters ? parseCounters(change.counters) : { sincePity: state.since_pity, abysmals: state.abysmals };
   const plantTimes = change.resetLimit ? [] : state.plant_times;
-  const saved = await writeState(state, { since_pity: counters.sincePity, abysmals: counters.abysmals, plant_times: plantTimes });
-  return saved ? luckOf(counters, state.last_roll, plantTimes) : null;
+  const donationTimes = change.resetLimit ? [] : state.donation_times;
+  const saved = await writeState(state, { since_pity: counters.sincePity, abysmals: counters.abysmals, plant_times: plantTimes, donation_times: donationTimes });
+  return saved ? luckOf(counters, state.last_roll, plantTimes, donationTimes) : null;
 }

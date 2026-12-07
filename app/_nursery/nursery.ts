@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FULL_BOX, type Bounds } from "../_drawing/drawing";
-import { addCopiedPlant, isBounds, newId, readDrawing, readInventory, useInventory, type InventoryPlant } from "../_inventory/inventory";
-import { limitLeft, spendLimit } from "../_lib/daily-limits";
-import { createMemoryValue, createStoredJson } from "../_lib/stores";
-import { isRarity, rarityRank, type Rarity } from "../_rarity/rarity";
+import { inventory, isBounds, plantFromCopy, upsertPlant, type InventoryPlant } from "../_inventory/inventory";
+import { limitLog } from "../_lib/daily-limits";
+import { createMemoryValue, createPlayerStore, createStoredJson, dataOwner } from "../_lib/stores";
+import { supabaseBrowser } from "../_lib/supabase/browser";
+import { isRarity, type Rarity } from "../_rarity/rarity";
+import { addCopy, donatePlant as donateOnServer } from "./nursery-actions";
 import type { ConfettiPiece } from "../_lib/confetti";
 
 /**
@@ -11,11 +13,10 @@ import type { ConfettiPiece } from "../_lib/confetti";
  * their own inventory. Donating keeps the plant in your inventory; adding
  * never uses a listing up, but each player can only add a plant once.
  *
- * TEMPORARY: kept in this browser's localStorage until there is a backend
- * (TODO 16). Everything the pages use goes through this file and is shaped
- * like a server's answers: they ask for one page of results at a time
- * (useNurseryPage), and donating or adding is an async request that can
- * fail. Swapping in Supabase later should only change this file.
+ * On the server (TODO 16, stage 3). Anyone, guests too (TODO 76), can browse:
+ * pages come straight from the database (nursery_page), one page at a time,
+ * searched there. Donating and adding need an account and go through the
+ * server's rules (nursery-actions.ts).
  */
 export type NurseryListing = {
   id: string;
@@ -26,50 +27,24 @@ export type NurseryListing = {
   rarity: Rarity;
   /** Who drew it: null for the player's own donations, the artist's username otherwise. */
   artist: string | null;
+  /** The artist's current signature, packed. */
   signature?: string;
   /** For the player's own donations: the inventory plant it was donated from. */
   sourcePlantId?: string;
   donatedAt: number;
 };
 
-function parseListings(stored: unknown): NurseryListing[] {
-  if (!Array.isArray(stored)) return [];
-  const listings: NurseryListing[] = [];
-  for (const entry of stored) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const { id, name, bounds, rarity, artist, signature, sourcePlantId, donatedAt } = entry;
-    const drawing = readDrawing(entry);
-    if (typeof id !== "string" || typeof name !== "string" || drawing === null) continue;
-    listings.push({
-      id,
-      name,
-      drawing,
-      bounds: isBounds(bounds) ? bounds : FULL_BOX,
-      rarity: isRarity(rarity) ? rarity : "common",
-      artist: typeof artist === "string" ? artist : null,
-      ...(typeof signature === "string" ? { signature } : {}),
-      ...(typeof sourcePlantId === "string" ? { sourcePlantId } : {}),
-      donatedAt: typeof donatedAt === "number" ? donatedAt : 0,
-    });
-  }
-  return listings;
-}
-
-const nursery = createStoredJson<NurseryListing[]>("garden:nursery", [], parseListings);
-
-// How long the pretend server takes to answer, so the pages already cope with
-// waiting (a busy button) the way they will with a real one.
-const PRETEND_SERVER_MS = 350;
-
-function pretendServer() {
-  return new Promise((resolve) => window.setTimeout(resolve, PRETEND_SERVER_MS));
-}
-
 export type NurserySort = "latest" | "oldest" | "rarity";
 /** All listings, only the player's own donations, or only plants they don't have yet. */
 export type NurseryShow = "all" | "mine" | "unowned";
 
-export type NurseryQuery = { search: string; sort: NurserySort; show: NurseryShow; page: number; perPage: number };
+export type NurseryQuery = {
+  search: string;
+  sort: NurserySort;
+  show: NurseryShow;
+  page: number;
+  perPage: number;
+};
 
 export type NurseryCard = NurseryListing & { owned: boolean };
 
@@ -82,54 +57,104 @@ export type NurseryPage = {
   pageCount: number;
   /** The Nursery has no listings at all, whatever the search and filter. */
   isEmpty: boolean;
+  /** False until the first page has arrived. */
+  loaded: boolean;
 };
 
-function compare(sort: NurserySort) {
-  const newestFirst = (a: NurseryListing, b: NurseryListing) => b.donatedAt - a.donatedAt;
-  switch (sort) {
-    case "latest":
-      return newestFirst;
-    case "oldest":
-      return (a: NurseryListing, b: NurseryListing) => a.donatedAt - b.donatedAt;
-    case "rarity":
-      return (a: NurseryListing, b: NurseryListing) => rarityRank(b.rarity) - rarityRank(a.rarity) || newestFirst(a, b);
-  }
+const NOT_LOADED: NurseryPage = {
+  cards: [],
+  total: 0,
+  page: 0,
+  pageCount: 1,
+  isEmpty: false,
+  loaded: false,
+};
+
+/** Goes up after donating or adding, so the page on screen is fetched again. */
+const nurseryVersion = createMemoryValue(0);
+
+function bump() {
+  nurseryVersion.set(nurseryVersion.get() + 1);
+}
+
+function parseCard(entry: Record<string, unknown>): NurseryCard | null {
+  const { id, name, drawing, bounds, rarity, artist, signature, sourcePlantId, donatedAt, owned } = entry;
+  if (typeof id !== "string" || typeof name !== "string" || typeof drawing !== "string") return null;
+  return {
+    id,
+    name,
+    drawing,
+    bounds: isBounds(bounds) ? bounds : FULL_BOX,
+    rarity: isRarity(rarity) ? rarity : "common",
+    artist: typeof artist === "string" ? artist : null,
+    ...(typeof signature === "string" ? { signature } : {}),
+    ...(typeof sourcePlantId === "string" ? { sourcePlantId } : {}),
+    donatedAt: Number(donatedAt) || 0,
+    owned: owned === true,
+  };
 }
 
 /**
- * One page of the Nursery for a search, sort and filter. With a backend this
- * becomes a request for that page (searching names and artists on the server,
- * with an index), so only the cards on screen are ever downloaded.
+ * One page of the Nursery for a search, sort and filter, asked of the
+ * database (searching names and artists there), so only the cards on screen
+ * are ever downloaded. Keeps showing the last page while the next one loads.
  */
 export function useNurseryPage(query: NurseryQuery): NurseryPage {
-  const listings = nursery.useValue();
-  const plants = useInventory();
+  const version = nurseryVersion.useValue();
+  const owner = dataOwner.useValue();
+  const ownerKey = typeof owner === "object" ? owner.id : owner;
+  // Each page belongs to whoever asked: signing in or out never shows the
+  // other one's greyed (owned) cards, even if the next page fails to load.
+  const [result, setResult] = useState<{
+    owner: string;
+    page: NurseryPage;
+  } | null>(null);
 
-  return useMemo(() => {
-    const owned = new Set(plants.flatMap((plant) => (plant.listingId ? [plant.listingId] : [])));
-    const search = query.search.trim().toLowerCase();
-    const matches = listings
-      .filter((listing) => {
-        if (query.show === "mine" && listing.artist !== null) return false;
-        if (query.show === "unowned" && (listing.artist === null || owned.has(listing.id))) return false;
-        if (!search) return true;
-        return listing.name.toLowerCase().includes(search) || (listing.artist ?? "").toLowerCase().includes(search);
-      })
-      .sort(compare(query.sort));
+  useEffect(() => {
+    // Who's asking decides "mine" and "owned", so wait until that's known.
+    if (ownerKey === "loading") return;
+    let cancelled = false;
+    void (async () => {
+      const { data, error } = await supabaseBrowser().rpc("nursery_page", {
+        search: query.search.trim(),
+        sort: query.sort,
+        show: query.show,
+        page_index: query.page,
+        per_page: query.perPage,
+      });
+      if (cancelled || error || typeof data !== "object" || data === null) return;
+      const page = data as Record<string, unknown>;
+      const cards = (Array.isArray(page.cards) ? page.cards : []).map((card) => parseCard(card as Record<string, unknown>)).filter((card): card is NurseryCard => card !== null);
+      setResult({
+        owner: ownerKey,
+        page: {
+          cards,
+          total: Number(page.total) || 0,
+          page: Number(page.page) || 0,
+          pageCount: Math.max(1, Number(page.pageCount) || 1),
+          isEmpty: page.isEmpty === true,
+          loaded: true,
+        },
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [query.search, query.sort, query.show, query.page, query.perPage, version, ownerKey]);
 
-    const pageCount = Math.max(1, Math.ceil(matches.length / query.perPage));
-    const page = Math.min(Math.max(query.page, 0), pageCount - 1);
-    const cards = matches
-      .slice(page * query.perPage, (page + 1) * query.perPage)
-      .map((listing) => ({ ...listing, owned: listing.artist === null || owned.has(listing.id) }));
-    return { cards, total: matches.length, page, pageCount, isEmpty: listings.length === 0 };
-  }, [listings, plants, query.search, query.sort, query.show, query.page, query.perPage]);
+  return result?.owner === ownerKey ? result.page : NOT_LOADED;
 }
 
-/** Inventory plants the player has already donated (each can only be donated once). */
+/** A signed-in player's originals that are already in the Nursery (each can only be donated once). */
+export const donatedPlants = createPlayerStore(
+  createStoredJson<string[]>("nursery:donated", [], (stored) => (Array.isArray(stored) ? stored.filter((id) => typeof id === "string") : [])),
+  [],
+);
+
+/** Inventory plants the player has already donated. */
 export function useDonatedPlantIds() {
-  const listings = nursery.useValue();
-  return useMemo(() => new Set(listings.flatMap((listing) => (listing.sourcePlantId ? [listing.sourcePlantId] : []))), [listings]);
+  const ids = donatedPlants.useValue();
+  return useMemo(() => new Set(ids), [ids]);
 }
 
 /** Donating failed because today's donations (DAILY_LIMITS) are used up. */
@@ -139,45 +164,31 @@ export class DonationLimitError extends Error {
   }
 }
 
-/** Puts one of the player's own drawings in the Nursery. They keep the plant. */
-export async function donatePlant(plant: InventoryPlant): Promise<NurseryListing> {
-  await pretendServer();
-  if (plant.artist !== null) throw new Error("Only your own drawings can be donated.");
-  const existing = nursery.get().find((listing) => listing.sourcePlantId === plant.id);
-  if (existing) return existing;
-  // A few donations a day (DAILY_LIMITS), so farmed plants can't flood the Nursery.
-  if (limitLeft("donations").left <= 0) throw new DonationLimitError();
-  spendLimit("donations");
-  const listing: NurseryListing = {
-    id: newId(),
-    name: plant.name,
-    drawing: plant.drawing,
-    bounds: plant.bounds,
-    rarity: plant.rarity,
-    artist: null,
-    ...(plant.signature ? { signature: plant.signature } : {}),
-    sourcePlantId: plant.id,
-    donatedAt: Date.now(),
-  };
-  nursery.update((current) => [...current, listing]);
-  return listing;
+/** Puts one of the player's own drawings in the Nursery. They keep the plant. Needs an account. */
+export async function donatePlant(plant: InventoryPlant): Promise<void> {
+  if (!inventory.isPlayer() || plant.artist !== null) throw new Error("Only your own drawings can be donated, signed in.");
+  await supabaseBrowser().auth.getSession();
+  const result = await donateOnServer(plant.id);
+  if (!result.ok) throw result.reason === "limit" ? new DonationLimitError() : new Error(result.reason);
+  donatedPlants.update((current) => (current.includes(plant.id) ? current : [...current, plant.id]));
+  limitLog.update((current) => ({
+    ...current,
+    donations: result.donationTimes,
+  }));
+  bump();
 }
 
-/** Adds a copy of another artist's listing to the player's inventory. */
+/** Adds a copy of another artist's listing to the player's inventory. Needs an account. */
 export async function addFromNursery(listing: NurseryListing): Promise<InventoryPlant> {
-  await pretendServer();
-  if (listing.artist === null) throw new Error("This is your own plant.");
-  const existing = readInventory().find((plant) => plant.listingId === listing.id);
-  if (existing) return existing;
-  return addCopiedPlant({
-    name: listing.name,
-    drawing: listing.drawing,
-    bounds: listing.bounds,
-    rarity: listing.rarity,
-    signature: listing.signature,
-    artist: listing.artist,
-    listingId: listing.id,
-  });
+  if (!inventory.isPlayer() || listing.artist === null) throw new Error("Can't add this plant.");
+  await supabaseBrowser().auth.getSession();
+  const result = await addCopy(listing.id);
+  if (!result.ok) throw new Error(result.reason);
+  const plant = plantFromCopy(result.copy);
+  if (!plant) throw new Error("failed");
+  upsertPlant(plant);
+  bump();
+  return plant;
 }
 
 /**
@@ -195,5 +206,5 @@ export type NurseryNotice = {
 
 export const nurseryNotice = createMemoryValue<NurseryNotice | null>(null);
 
-/** ADMIN ONLY (see app/_admin/admin.ts): the whole Nursery, for test listings. */
-export const adminNursery = nursery;
+/** ADMIN ONLY: refreshes the page on screen after test listings change. */
+export const adminRefreshNursery = bump;

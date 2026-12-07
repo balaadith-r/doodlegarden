@@ -1,9 +1,12 @@
 "use client";
 
-import { inkBounds, BOX, ANCHOR, type Stroke } from "../_drawing/drawing";
+import { useState } from "react";
+import { SIGN_BOX } from "../_account/signature";
+import { BOX, ANCHOR, type Stroke } from "../_drawing/drawing";
 import { packStrokes } from "../_drawing/packed";
-import { newId, readInventory } from "../_inventory/inventory";
-import { adminNursery, type NurseryListing } from "../_nursery/nursery";
+import { readInventory } from "../_inventory/inventory";
+import { adminRefreshNursery } from "../_nursery/nursery";
+import { adminAddTestListings, adminClearTestListings, type TestListing } from "../_nursery/nursery-actions";
 import { RARITIES } from "../_rarity/rarity";
 import { ADMIN_TOOLS } from "./admin";
 
@@ -70,43 +73,70 @@ function fakeDoodle(): Stroke[] {
   return strokes;
 }
 
-/** Listings "donated by other artists", for testing the Nursery before there are other players. */
-function addFakeListings(count: number) {
-  if (!ADMIN_TOOLS) return;
-  // Half reuse drawings from this browser's inventory (when there are any),
-  // so the cards look like real doodles; the rest are random ones.
-  const drawings = readInventory();
-  const now = Date.now();
-  const listings: NurseryListing[] = Array.from({ length: count }, (_, index) => {
-    const reuse = drawings.length > 0 && Math.random() < 0.5 ? pick(drawings) : null;
-    const strokes = reuse ? null : fakeDoodle();
-    return {
-      id: newId(),
-      name: pick(NAMES),
-      drawing: reuse ? reuse.drawing : packStrokes(strokes!),
-      bounds: reuse ? reuse.bounds : inkBounds(strokes!),
-      rarity: pick(RARITIES),
-      artist: pick(ARTISTS),
-      donatedAt: now - (index + 1) * 60_000 - Math.floor(Math.random() * 30_000),
-    };
-  });
-  adminNursery.update((current) => [...current, ...listings]);
+/** A made-up signature: a quick scribble across the signature box. */
+function fakeSignature(): string {
+  const points: number[] = [];
+  const { width, height } = SIGN_BOX;
+  const loops = 3 + Math.floor(Math.random() * 4);
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40;
+    points.push(width * (0.1 + 0.8 * t), height * (0.5 + 0.3 * Math.sin(t * Math.PI * loops) * (1 - Math.abs(t - 0.5))));
+  }
+  return packStrokes([{ tool: "pen", points }]);
 }
 
 /**
- * Admin tools on the Nursery (only rendered when ADMIN_TOOLS is on): fill it
- * with test listings from made-up artists, or empty it.
+ * Listings "donated by" made-up test artists, for testing the Nursery. They're
+ * real rows in the shared database (the live site sees them too), so clear
+ * them before going live.
+ */
+async function addTestListings(count: number) {
+  if (!ADMIN_TOOLS) return;
+  // Half reuse drawings from your inventory (when there are any), so the
+  // cards look like real doodles; the rest are random ones.
+  const drawings = readInventory();
+  const signatures = new Map(ARTISTS.map((artist) => [artist, fakeSignature()]));
+  const listings: TestListing[] = Array.from({ length: count }, (_, index) => {
+    const reuse = drawings.length > 0 && Math.random() < 0.5 ? pick(drawings) : null;
+    const artist = pick(ARTISTS);
+    return {
+      name: pick(NAMES),
+      drawing: reuse ? reuse.drawing : packStrokes(fakeDoodle()),
+      rarity: pick(RARITIES),
+      artist,
+      signature: signatures.get(artist)!,
+      minutesAgo: index + 1,
+    };
+  });
+  await adminAddTestListings(listings);
+  adminRefreshNursery();
+}
+
+async function clearTestListings() {
+  await adminClearTestListings();
+  adminRefreshNursery();
+}
+
+/**
+ * Admin tools on the Nursery (only rendered when ADMIN_TOOLS is on, and
+ * signed in): add test listings from made-up artists, or delete them all.
  */
 export function NurseryAdminBar() {
+  const [busy, setBusy] = useState(false);
+  const run = (task: () => Promise<void>) => async () => {
+    setBusy(true);
+    await task().catch(() => undefined);
+    setBusy(false);
+  };
   return (
     <details className="admin-bar admin-nursery">
       <summary className="admin-bar-title">Admin · Nursery</summary>
       <div className="admin-panel-body">
-        <button className="admin-bar-button" onClick={() => addFakeListings(6)} type="button">
-          Add 6 fake listings
+        <button className="admin-bar-button" disabled={busy} onClick={run(() => addTestListings(6))} type="button">
+          Add 6 test listings
         </button>
-        <button className="admin-bar-button admin-bar-button-plain" onClick={() => adminNursery.set([])} type="button">
-          Empty the Nursery
+        <button className="admin-bar-button admin-bar-button-plain" disabled={busy} onClick={run(clearTestListings)} type="button">
+          Clear test listings
         </button>
       </div>
     </details>
