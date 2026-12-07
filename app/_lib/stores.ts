@@ -150,7 +150,8 @@ export const dataOwner = createMemoryValue<"loading" | "guest" | { id: string }>
  *
  * `set` and `update` change what's shown: for a guest that's also what's
  * saved; for a player the caller saves it with a server action (the server
- * checks it, and its answer replaces this copy with `setPlayer`).
+ * checks it, and its answer replaces this copy with `setPlayer`). Until a
+ * player's copy has loaded they change nothing (see `isLoaded`).
  */
 export function createPlayerStore<T>(local: ReturnType<typeof createStoredJson<T>>, empty: T) {
   const listeners = new Set<() => void>();
@@ -172,6 +173,17 @@ export function createPlayerStore<T>(local: ReturnType<typeof createStoredJson<T
     return player?.id === current.id ? player.value : empty;
   }
 
+  /**
+   * Whether what's shown is the real data: always for a guest, and for a
+   * player once theirs has loaded from the server (player-data.ts). Before
+   * that, `get` gives the `empty` stand-in.
+   */
+  function isLoaded() {
+    const current = owner();
+    if (current === null) return false;
+    return current === "guest" || player?.id === current.id;
+  }
+
   /** The signed-in player's copy, as the server last sent it (or after a change the server will save). */
   function setPlayer(id: string, value: T) {
     player = { id, value };
@@ -181,7 +193,10 @@ export function createPlayerStore<T>(local: ReturnType<typeof createStoredJson<T
   function set(value: T) {
     const current = owner();
     if (current === "guest") local.set(value);
-    else if (current !== null) setPlayer(current.id, value);
+    // A player's copy only changes once it has loaded: a change made to the
+    // empty stand-in would pass for all of their data (and a garden saved
+    // from it would wipe the real one). The load brings the server's answer.
+    else if (current !== null && player?.id === current.id) setPlayer(current.id, value);
   }
 
   function update(change: (value: T) => T) {
@@ -203,5 +218,5 @@ export function createPlayerStore<T>(local: ReturnType<typeof createStoredJson<T
     return useSyncExternalStore(subscribe, get, () => empty);
   }
 
-  return { get, set, update, setPlayer, isPlayer, useValue, subscribe };
+  return { get, set, update, setPlayer, isPlayer, isLoaded, useValue, subscribe };
 }

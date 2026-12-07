@@ -13,8 +13,37 @@ import { supabaseBrowser } from "./supabase/browser";
  * luck, today's plants (for the limit) and the garden. Read straight from the
  * database, which only lets players read their own rows; every change goes
  * through the server actions instead (plant-actions.ts).
+ *
+ * All or nothing: if any part can't be read, nothing is shown as theirs and
+ * it tries again (TODO 83). Until it has loaded, their copies stay unloaded
+ * and can't be changed (stores.ts), so the garden is never saved from an
+ * empty stand-in, which would wipe the real one.
  */
 export async function loadPlayerData(id: string) {
+  const run = ++latestLoad;
+  // Still the latest load, and still this player signed in (not signed out,
+  // or someone else signed in, while it loaded).
+  const wanted = () => {
+    const owner = dataOwner.get();
+    return run === latestLoad && typeof owner === "object" && owner.id === id;
+  };
+  for (let attempt = 0; ; attempt++) {
+    const data = await fetchPlayerData(id).catch(() => null);
+    if (!wanted()) return;
+    if (data) {
+      show(id, data);
+      return;
+    }
+    await waitToRetry(attempt);
+    if (!wanted()) return;
+  }
+}
+
+/** Counts loads, so only the latest one shows its answer or keeps trying. */
+let latestLoad = 0;
+
+/** Everything the page shows of a player's game, or null if any of it couldn't be read. */
+async function fetchPlayerData(id: string) {
   const supabase = supabaseBrowser();
   const [plants, copies, state, donated] = await Promise.all([
     supabase.from("plants").select("id, name, drawing, bounds, rarity, lucky_rolls, created_at").eq("owner", id).is("deleted_at", null).order("created_at"),
@@ -22,17 +51,34 @@ export async function loadPlayerData(id: string) {
     supabase.from("player_state").select("since_pity, abysmals, last_roll, plant_times, donation_times, garden").eq("id", id).maybeSingle(),
     supabase.from("listings").select("plant_id").eq("artist", id).not("plant_id", "is", null),
   ]);
-  // Signed out, or someone else signed in, while it loaded.
-  const owner = dataOwner.get();
-  if (typeof owner !== "object" || owner.id !== id) return;
+  if (plants.error || copies.error || state.error || donated.error) return null;
+  // No player_state row (data null, no error) is a new player: nothing saved yet.
+  return { plants: plants.data, copies: copies.data, state: state.data, donated: donated.data };
+}
+
+type PlayerData = NonNullable<Awaited<ReturnType<typeof fetchPlayerData>>>;
+
+function show(id: string, { plants, copies, state: row, donated }: PlayerData) {
   // Originals and Nursery copies together, oldest first, as the inventory lists them.
-  const originals = ((plants.data ?? []) as PlantRow[]).map(plantFromRow);
-  const copied = ((copies.data ?? []) as unknown as CopyRow[]).map(plantFromCopy).filter((plant): plant is InventoryPlant => plant !== null);
+  const originals = (plants as PlantRow[]).map(plantFromRow);
+  const copied = (copies as unknown as CopyRow[]).map(plantFromCopy).filter((plant): plant is InventoryPlant => plant !== null);
   inventory.setPlayer(id, [...originals, ...copied].sort((a, b) => a.createdAt - b.createdAt));
-  donatedPlants.setPlayer(id, (donated.data ?? []).map((row) => row.plant_id as string));
-  const row = state.data;
+  donatedPlants.setPlayer(id, donated.map((listing) => listing.plant_id as string));
   luck.setPlayer(id, parseLuck(row ? { sincePity: row.since_pity, abysmals: row.abysmals, lastRoll: row.last_roll ?? undefined } : {}));
   const times = (value: unknown) => (Array.isArray(value) ? value.map(Number) : []);
   limitLog.setPlayer(id, { plants: times(row?.plant_times), donations: times(row?.donation_times) });
   layout.setPlayer(id, parsePlacements(row?.garden ?? []));
+}
+
+/** Waits before trying again: 1 s, then 2, 4, 8… up to 30 s, or until the browser is back online. */
+function waitToRetry(attempt: number) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, Math.min(1000 * 2 ** attempt, 30_000));
+    window.addEventListener("online", done);
+  });
 }

@@ -29,11 +29,17 @@ export const layout = createPlayerStore(createStoredJson<Placement[]>("garden:la
 const SAVE_DELAY_MS = 800;
 let saveTimer: number | undefined;
 
-/** A signed-in player's garden is saved on the server shortly after it changes. */
+/**
+ * A signed-in player's garden is saved on the server shortly after it changes.
+ * Never before it has loaded: the save replaces the whole garden, so saving
+ * the empty stand-in would wipe it (TODO 83).
+ */
 function changed() {
-  if (!layout.isPlayer()) return;
+  if (!layout.isPlayer() || !layout.isLoaded()) return;
   window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => void saveGarden(layout.get()).catch(() => undefined), SAVE_DELAY_MS);
+  saveTimer = window.setTimeout(() => {
+    if (layout.isPlayer() && layout.isLoaded()) void saveGarden(layout.get()).catch(() => undefined);
+  }, SAVE_DELAY_MS);
 }
 
 export const usePlacements = layout.useValue;
