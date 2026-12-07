@@ -9,6 +9,7 @@ import { packStrokes } from "./packed";
 import { pendingReveal } from "../_rarity/pending-reveal";
 import { diamondPoints, gridToWorld, TILE_HALF_HEIGHT } from "../_garden/geometry";
 import { ANCHOR, BOX, DRAWING_TO_WORLD, drawingToSvg, hasInk, INK, inkBounds, isBigEnough, PEN_WIDTH, strokePath, strokesMarkup, type Stroke, type Tool } from "./drawing";
+import { INVENTORY_MAX } from "../_inventory/inventory-limit";
 import { DAILY_LIMITS, limitLeft, useLimitLeft } from "../_lib/daily-limits";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { LuckAdminBar } from "../_admin/luck-admin-bar";
@@ -128,10 +129,15 @@ export function PlantCreator() {
   // generous daily limit (DAILY_LIMITS), both so rolls can't be farmed.
   // Either one shows a note under the greyed Create.
   const limitReached = loaded && plantsToday.left <= 0;
+  // At the cap of originals (INVENTORY_MAX), no more until one is deleted. Nursery copies don't count.
+  const originals = inventory.useValue().filter((plant) => plant.artist === null).length;
+  const full = loaded && originals >= INVENTORY_MAX;
   const tooSmall = hasInk(strokes) && !isBigEnough(strokes);
   const [failed, setFailed] = useState(false);
   const readyToCreate = isBigEnough(strokes) && name.trim().length > 0;
-  const note = limitReached
+  const note = full
+    ? `Inventory full (${INVENTORY_MAX} of your own plants), delete one to make room`
+    : limitReached
     ? `Daily limit of ${DAILY_LIMITS.plants} plants reached`
     : tooSmall
       ? "Plant too small"
@@ -140,7 +146,7 @@ export function PlantCreator() {
         : readyToCreate && !loaded
           ? "Loading your plants..."
           : null;
-  const canCreate = readyToCreate && loaded && !creating && plantsToday.left > 0;
+  const canCreate = readyToCreate && loaded && !full && !creating && plantsToday.left > 0;
   // While the plant is being made (a server call for players), nothing can
   // change: strokes drawn now would be wiped, and Discard couldn't stop it.
   const editingLocked = previewing || creating;

@@ -2,7 +2,7 @@
 
 import { inkBounds, isBigEnough, type Bounds } from "../_drawing/drawing";
 import { unpackStrokes } from "../_drawing/packed";
-import { lastDay, readState, storeGarden, undoState, writeState, type Placement, type SaveGardenResult } from "../_lib/player-state";
+import { hasRoom, lastDay, readState, storeGarden, undoState, writeState, type Placement, type SaveGardenResult } from "../_lib/player-state";
 import { supabaseAdmin, signedInPlayer } from "../_lib/supabase/server";
 import { isRarity, type Rarity } from "../_rarity/rarity";
 import { luckyPickFor, parseCounters, rollFor, type Counters, type LastRoll } from "../_rarity/roll";
@@ -35,7 +35,7 @@ export type PlantRow = {
 /** What the browser shows of the player's luck and limits, after each change. */
 export type PlayerLuck = Counters & { lastRoll?: LastRoll; plantTimes: number[]; donationTimes: number[] };
 
-export type PlantResult = { ok: true; plant: PlantRow; luck: PlayerLuck } | { ok: false; reason: "signed-out" | "invalid" | "limit" | "no-pick" | "busy" | "failed" };
+export type PlantResult = { ok: true; plant: PlantRow; luck: PlayerLuck } | { ok: false; reason: "signed-out" | "invalid" | "limit" | "full" | "no-pick" | "busy" | "failed" };
 
 const PLANT_COLUMNS = "id, name, drawing, bounds, rarity, lucky_rolls, created_at";
 
@@ -57,6 +57,7 @@ export async function createPlant(input: { name: string; drawing: string }): Pro
   const now = Date.now();
   const plantTimes = lastDay(state.plant_times, now);
   if (plantTimes.length >= PLANTS_PER_DAY) return { ok: false, reason: "limit" };
+  if (!(await hasRoom(id))) return { ok: false, reason: "full" };
 
   const plantId = crypto.randomUUID();
   const outcome = rollFor(plantId, { sincePity: state.since_pity, abysmals: state.abysmals });

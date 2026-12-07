@@ -47,13 +47,35 @@ async function fetchPlayerData(id: string) {
   const supabase = supabaseBrowser();
   const [plants, copies, state, donated] = await Promise.all([
     supabase.from("plants").select("id, name, drawing, bounds, rarity, lucky_rolls, created_at").eq("owner", id).is("deleted_at", null).order("created_at"),
-    supabase.from("copies").select(COPY_COLUMNS).eq("owner", id).is("deleted_at", null).order("created_at"),
+    allCopies(id),
     supabase.from("player_state").select("since_pity, abysmals, last_roll, plant_times, donation_times, garden").eq("id", id).maybeSingle(),
-    supabase.from("listings").select("plant_id").eq("artist", id).not("plant_id", "is", null),
+    // Only donations of plants they still have (the cap on originals keeps that under Supabase's 1000 rows; all
+    // donations ever, at 5 a day, wouldn't stay under it, TODO 96). The inner join also skips listings with no plant.
+    supabase.from("listings").select("plant_id, plants!inner(id)").eq("artist", id).is("plants.deleted_at", null),
   ]);
   if (plants.error || copies.error || state.error || donated.error) return null;
   // No player_state row (data null, no error) is a new player: nothing saved yet.
   return { plants: plants.data, copies: copies.data, state: state.data, donated: donated.data };
+}
+
+/** Rows Supabase gives at most per question (its "Max rows" setting). */
+const PAGE_ROWS = 1000;
+
+/**
+ * All the player's Nursery copies. Copies have no cap (only originals do,
+ * INVENTORY_MAX), so they're read a page at a time: past 1000 the newest
+ * would otherwise be cut off (TODO 96). Sorted by date then id, so pages
+ * never skip or repeat a copy. Any page failing fails the whole read.
+ */
+async function allCopies(id: string) {
+  const supabase = supabaseBrowser();
+  const rows: unknown[] = [];
+  for (let from = 0; ; from += PAGE_ROWS) {
+    const page = await supabase.from("copies").select(COPY_COLUMNS).eq("owner", id).is("deleted_at", null).order("created_at").order("id").range(from, from + PAGE_ROWS - 1);
+    if (page.error) return { data: null, error: page.error };
+    rows.push(...page.data);
+    if (page.data.length < PAGE_ROWS) return { data: rows, error: null };
+  }
 }
 
 type PlayerData = NonNullable<Awaited<ReturnType<typeof fetchPlayerData>>>;

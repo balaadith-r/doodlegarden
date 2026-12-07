@@ -1,5 +1,6 @@
 import type { Bounds } from "../_drawing/drawing";
 import { addPlant, inventory, newId, plantFromRow, setRolledRarity, upsertPlant, type InventoryPlant } from "../_inventory/inventory";
+import { INVENTORY_MAX } from "../_inventory/inventory-limit";
 import { createPlant as createPlantOnServer, spendLuckyPick as spendLuckyPickOnServer, type PlantResult, type PlayerLuck } from "../_inventory/plant-actions";
 import { limitLeft, limitLog, spendLimit } from "../_lib/daily-limits";
 import { playerId } from "../_lib/stores";
@@ -45,6 +46,8 @@ export const rarityEngine = {
     // Not before the account and its plants are known: until then nothing can
     // be stored, and the plant would be handed back without being kept (TODO 86).
     if (!inventory.isLoaded()) throw new Error("loading");
+    // At the cap of originals, no more (the server refuses too, for players).
+    if (inventory.get().filter((plant) => plant.artist === null).length >= INVENTORY_MAX) throw new Error("full");
     const id = playerId();
     if (id) return applied(id, await createPlantOnServer({ name: input.name, drawing: input.drawing }));
     if (limitLeft("plants").left <= 0) throw new Error("limit");

@@ -1,5 +1,6 @@
 import "server-only";
 import { GRID_COLUMNS, GRID_ROWS } from "../_garden/geometry";
+import { INVENTORY_MAX } from "../_inventory/inventory-limit";
 import type { LastRoll } from "../_rarity/roll";
 import { supabaseAdmin } from "./supabase/server";
 
@@ -103,6 +104,16 @@ export async function storeGarden(id: string, placements: unknown): Promise<Save
   // Only the garden changes, so no version check: it can't clash with a roll.
   const { error } = await supabaseAdmin().from("player_state").upsert({ id, garden }, { onConflict: "id" });
   return error ? { ok: false } : { ok: true, garden };
+}
+
+/**
+ * Whether the player has room for one more original plant (INVENTORY_MAX:
+ * live originals only; Nursery copies don't count). False if it couldn't be
+ * counted, so a failed count never lets the cap be passed.
+ */
+export async function hasRoom(id: string): Promise<boolean> {
+  const { count, error } = await supabaseAdmin().from("plants").select("id", { count: "exact", head: true }).eq("owner", id).is("deleted_at", null);
+  return !error && count !== null && count < INVENTORY_MAX;
 }
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
