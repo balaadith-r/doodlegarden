@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
-import { svgDataUrl } from "../_inventory/inventory";
+import { inventory, svgDataUrl } from "../_inventory/inventory";
 import { rarityEngine } from "../_rarity/engine";
 import { packStrokes } from "./packed";
 import { pendingReveal } from "../_rarity/pending-reveal";
@@ -121,14 +121,26 @@ export function PlantCreator() {
   const [creating, setCreating] = useState(false);
 
   const plantsToday = useLimitLeft("plants");
+  // Until the account and its plants have loaded, a new plant would have
+  // nowhere to go (and the limit isn't known yet), so Create waits (TODO 86).
+  const loaded = inventory.useLoaded();
   // Dots and tiny scribbles can't be created (MIN_DRAWING), and there's a
   // generous daily limit (DAILY_LIMITS), both so rolls can't be farmed.
   // Either one shows a note under the greyed Create.
-  const limitReached = plantsToday.left <= 0;
+  const limitReached = loaded && plantsToday.left <= 0;
   const tooSmall = hasInk(strokes) && !isBigEnough(strokes);
   const [failed, setFailed] = useState(false);
-  const note = limitReached ? `Daily limit of ${DAILY_LIMITS.plants} plants reached` : tooSmall ? "Plant too small" : failed ? "Couldn't save, try again" : null;
-  const canCreate = isBigEnough(strokes) && name.trim().length > 0 && !creating && plantsToday.left > 0;
+  const readyToCreate = isBigEnough(strokes) && name.trim().length > 0;
+  const note = limitReached
+    ? `Daily limit of ${DAILY_LIMITS.plants} plants reached`
+    : tooSmall
+      ? "Plant too small"
+      : failed
+        ? "Couldn't save, try again"
+        : readyToCreate && !loaded
+          ? "Loading your plants..."
+          : null;
+  const canCreate = readyToCreate && loaded && !creating && plantsToday.left > 0;
   // While the plant is being made (a server call for players), nothing can
   // change: strokes drawn now would be wiped, and Discard couldn't stop it.
   const editingLocked = previewing || creating;
@@ -172,7 +184,7 @@ export function PlantCreator() {
   // moves on to the reveal, which only shows what was rolled.
   async function create(event: React.FormEvent) {
     event.preventDefault();
-    if (!canCreate) return;
+    if (!canCreate || !inventory.isLoaded()) return;
     if (limitLeft("plants").left <= 0) return;
     setCreating(true);
     setFailed(false);

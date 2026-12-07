@@ -2,6 +2,7 @@ import type { Bounds } from "../_drawing/drawing";
 import { addPlant, inventory, newId, plantFromRow, setRolledRarity, upsertPlant, type InventoryPlant } from "../_inventory/inventory";
 import { createPlant as createPlantOnServer, spendLuckyPick as spendLuckyPickOnServer, type PlantResult, type PlayerLuck } from "../_inventory/plant-actions";
 import { limitLeft, limitLog, spendLimit } from "../_lib/daily-limits";
+import { playerId } from "../_lib/stores";
 import { luck } from "./luck";
 import { RARITIES, type Rarity } from "./rarity";
 import { luckyPickFor, ODDS, rollFor, type RarityOdds } from "./roll";
@@ -41,13 +42,17 @@ export const rarityEngine = {
 
   /** Makes a plant from a drawing (Create): rolls it, saves it, counts it for the daily limit. */
   async create(input: NewPlant): Promise<InventoryPlant> {
-    if (inventory.isPlayer()) return applied(await createPlantOnServer({ name: input.name, drawing: input.drawing }));
+    // Not before the account and its plants are known: until then nothing can
+    // be stored, and the plant would be handed back without being kept (TODO 86).
+    if (!inventory.isLoaded()) throw new Error("loading");
+    const id = playerId();
+    if (id) return applied(id, await createPlantOnServer({ name: input.name, drawing: input.drawing }));
     if (limitLeft("plants").left <= 0) throw new Error("limit");
-    const id = newId();
-    const outcome = rollFor(id, luck.get());
+    const plantId = newId();
+    const outcome = rollFor(plantId, luck.get());
     luck.set({ ...outcome.counters, lastRoll: outcome.lastRoll });
     spendLimit("plants");
-    return addPlant({ id, ...input, rarity: outcome.rarity });
+    return addPlant({ id: plantId, ...input, rarity: outcome.rarity });
   },
 
   /**
@@ -55,8 +60,9 @@ export const rarityEngine = {
    * roll becomes the first of three, and the plant keeps the best.
    */
   async spendLuckyPick(plantId: string): Promise<RarityRollResult> {
-    if (inventory.isPlayer()) {
-      const plant = applied(await spendLuckyPickOnServer(plantId));
+    const id = playerId();
+    if (id) {
+      const plant = applied(id, await spendLuckyPickOnServer(plantId));
       return { rarity: plant.rarity, luckyRolls: plant.luckyRolls };
     }
     const outcome = luckyPickFor(plantId, luck.get().lastRoll);
@@ -73,8 +79,14 @@ export function applyPlayerLuck({ plantTimes, donationTimes, ...counters }: Play
   limitLog.set({ plants: plantTimes, donations: donationTimes });
 }
 
-/** Takes in the server's answer: the plant (new or changed) and the luck after it. */
-function applied(result: PlantResult): InventoryPlant {
+/**
+ * Takes in the server's answer: the plant (new or changed) and the luck after
+ * it. Only if the player who asked is still the one signed in: otherwise it
+ * would land in the guest's (or another player's) game (TODO 86). Theirs is
+ * saved on the server, and shows when they sign back in.
+ */
+function applied(askedBy: string, result: PlantResult): InventoryPlant {
+  if (playerId() !== askedBy) throw new Error("signed-out");
   if (!result.ok) throw new Error(result.reason);
   applyPlayerLuck(result.luck);
   const plant = plantFromRow(result.plant);

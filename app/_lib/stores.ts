@@ -143,6 +143,17 @@ export function useHydrated() {
 export const dataOwner = createMemoryValue<"loading" | "guest" | { id: string }>("loading");
 
 /**
+ * The signed-in player's id, or null for a guest (or while loading). Taken
+ * before a server call and checked again after it, so an answer that comes
+ * back after signing out (or in as someone else) isn't stored as the new
+ * owner's (TODO 86).
+ */
+export function playerId(): string | null {
+  const owner = dataOwner.get();
+  return typeof owner === "object" ? owner.id : null;
+}
+
+/**
  * Game data that a guest keeps in this browser and a signed-in player keeps
  * on the server. Reading gives whichever applies: the browser copy for a
  * guest, the player's (loaded from the server, see player-data.ts) once
@@ -218,5 +229,10 @@ export function createPlayerStore<T>(local: ReturnType<typeof createStoredJson<T
     return useSyncExternalStore(subscribe, get, () => empty);
   }
 
-  return { get, set, update, setPlayer, isPlayer, isLoaded, useValue, subscribe };
+  /** Live `isLoaded`: false on the server and until the owner's data is in. */
+  function useLoaded() {
+    return useSyncExternalStore(subscribe, isLoaded, () => false);
+  }
+
+  return { get, set, update, setPlayer, isPlayer, isLoaded, useValue, useLoaded, subscribe };
 }

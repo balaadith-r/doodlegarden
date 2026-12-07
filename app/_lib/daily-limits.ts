@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createPlayerStore, createStoredJson, dataOwner, useHydrated } from "./stores";
+import { createPlayerStore, createStoredJson } from "./stores";
 
 /**
  * How many plants a player can create, and donate to the Nursery, in any 24
@@ -58,8 +58,8 @@ export function spendLimit(kind: LimitKind) {
  */
 export function useLimitLeft(kind: LimitKind) {
   const state = log.useValue();
-  const owner = dataOwner.useValue();
-  const hydrated = useHydrated() && owner !== "loading";
+  // A player's real count is only known once their data has loaded.
+  const hydrated = log.useLoaded();
   const [, setTick] = useState(0);
   const result = hydrated ? limitLeft(kind, state) : { left: DAILY_LIMITS[kind], nextAt: null };
   useEffect(() => {

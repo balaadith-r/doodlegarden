@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { FULL_BOX, type Bounds } from "../_drawing/drawing";
-import { inventory, isBounds, plantFromCopy, upsertPlant, type InventoryPlant } from "../_inventory/inventory";
+import { isBounds, plantFromCopy, upsertPlant, type InventoryPlant } from "../_inventory/inventory";
 import { limitLog } from "../_lib/daily-limits";
-import { createMemoryValue, createPlayerStore, createStoredJson, dataOwner } from "../_lib/stores";
+import { createMemoryValue, createPlayerStore, createStoredJson, dataOwner, playerId } from "../_lib/stores";
 import { supabaseBrowser } from "../_lib/supabase/browser";
 import { isRarity, type Rarity } from "../_rarity/rarity";
 import { addCopy, donatePlant as donateOnServer } from "./nursery-actions";
@@ -166,9 +166,12 @@ export class DonationLimitError extends Error {
 
 /** Puts one of the player's own drawings in the Nursery. They keep the plant. Needs an account. */
 export async function donatePlant(plant: InventoryPlant): Promise<void> {
-  if (!inventory.isPlayer() || plant.artist !== null) throw new Error("Only your own drawings can be donated, signed in.");
+  const id = playerId();
+  if (!id || plant.artist !== null) throw new Error("Only your own drawings can be donated, signed in.");
   await supabaseBrowser().auth.getSession();
   const result = await donateOnServer(plant.id);
+  // Signed out (or in as someone else) meanwhile: not theirs to store (TODO 86).
+  if (playerId() !== id) throw new Error("signed-out");
   if (!result.ok) throw result.reason === "limit" ? new DonationLimitError() : new Error(result.reason);
   donatedPlants.update((current) => (current.includes(plant.id) ? current : [...current, plant.id]));
   limitLog.update((current) => ({
@@ -180,9 +183,11 @@ export async function donatePlant(plant: InventoryPlant): Promise<void> {
 
 /** Adds a copy of another artist's listing to the player's inventory. Needs an account. */
 export async function addFromNursery(listing: NurseryListing): Promise<InventoryPlant> {
-  if (!inventory.isPlayer() || listing.artist === null) throw new Error("Can't add this plant.");
+  const id = playerId();
+  if (!id || listing.artist === null) throw new Error("Can't add this plant.");
   await supabaseBrowser().auth.getSession();
   const result = await addCopy(listing.id);
+  if (playerId() !== id) throw new Error("signed-out");
   if (!result.ok) throw new Error(result.reason);
   const plant = plantFromCopy(result.copy);
   if (!plant) throw new Error("failed");
