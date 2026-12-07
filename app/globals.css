@@ -61,6 +61,13 @@ button { font: inherit; }
 /* Pointer events drive pan, pinch and tap for mouse, pen and touch alike, so
    the browser must not claim touches for scrolling or page zoom. */
 .garden-canvas { flex: 1; min-height: 0; overflow: hidden; position: relative; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* Someone else's garden (TODO 69, 79): their name centred over the top of the
+   garden, the back arrow at the top left. Sits over the canvas so the garden
+   keeps the same size as your own. */
+.garden-visit { display: flex; flex: 1; flex-direction: column; font-family: var(--font-hand), cursive; min-height: 0; position: relative; }
+.garden-visit-bar { align-items: flex-start; display: flex; left: 0; padding: 9.5px 10px 0 9px; pointer-events: none; position: absolute; right: 0; top: 0; z-index: 3; }
+.garden-visit-bar > * { pointer-events: auto; }
+.garden-visit-title { font-size: 28px; font-weight: 400; left: 50%; line-height: 1; margin: 0; max-width: calc(100% - 110px); overflow: hidden; pointer-events: none; position: absolute; text-align: center; text-overflow: ellipsis; top: 18px; translate: -50% 0; white-space: nowrap; }
 .garden-canvas.is-editing { cursor: crosshair; }
 /* The world is a zero-size anchor at the canvas centre. Everything inside is
    positioned in world pixels; the camera is a single transform written by
@@ -295,6 +302,12 @@ button { font: inherit; }
 .card-action:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .card-action-main { background: var(--ink); color: var(--paper); font-size: calc(45 * var(--u)); grid-column: 1 / -1; white-space: nowrap; }
 .card-action-wide { grid-column: 1 / -1; }
+/* Use and Add Plant also show the artist's name (tap it to visit their
+   garden), in a row as tall as Cancel's. Your own name is greyed out. */
+.card-actions.has-artist { grid-template-rows: minmax(0, 1fr) calc(48 * var(--u)) calc(48 * var(--u)); }
+.card-action-artist { font-size: calc(35 * var(--u)); grid-column: 1 / -1; padding-inline: 0.3em; }
+.card-action-artist span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-action-artist:disabled { border-color: color-mix(in srgb, var(--ink) 40%, var(--paper)); box-shadow: none; color: color-mix(in srgb, var(--ink) 45%, var(--paper)); }
 /* Delete is red, so it never reads like Use. */
 .card-action-main.is-danger { background: #c0392b; border-color: #c0392b; }
 .card-action:disabled { cursor: default; }

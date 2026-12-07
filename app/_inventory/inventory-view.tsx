@@ -10,7 +10,7 @@ import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
 import { DonationLimitError, donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
 import { noticeConfetti } from "../_nursery/nursery-notice";
-import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "./card-grid";
+import { ArtistButton, edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "./card-grid";
 import { deletePlant, useInventory, type InventoryPlant } from "./inventory";
 import { OwnedCard, PlantCard } from "./plant-card";
 import { rarityRank } from "../_rarity/rarity";
@@ -312,7 +312,7 @@ export function InventoryView(props: InventoryViewProps) {
                 <li className={`inventory-cell${isSelected ? " is-selected" : ""}${isDone ? " is-done" : ""}`} key={plant.id}>
                   {isSelected ? (
                     // The picked card turns into its buttons.
-                    <div aria-label={`“${plant.name}”`} className={originalsOnly ? "card-actions is-single" : "card-actions"} role="group">
+                    <div aria-label={`“${plant.name}”`} className={originalsOnly ? "card-actions is-single" : "card-actions has-artist"} role="group">
                       {pinning ? (
                         <>
                           <button autoFocus className="card-action card-action-main" onClick={() => pin(plant)} type="button">
@@ -354,6 +354,7 @@ export function InventoryView(props: InventoryViewProps) {
                               Use
                             </button>
                           )}
+                          <ArtistButton artist={plant.artist} ownName={account?.username ?? "You"} />
                           {/* Focus lands on the safe choice while asking. */}
                           <button
                             autoFocus={selected.confirming}

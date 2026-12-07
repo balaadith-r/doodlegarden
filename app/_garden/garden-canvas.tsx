@@ -26,6 +26,7 @@ import { FenceLayer } from "./fence-layer";
 import { GridLayer } from "./grid-layer";
 import { pendingPlant, plantOnTile, stashTile, usePlacements } from "./layout";
 import { useAmbiance } from "./ambiance";
+import { visiting, type VisitedGarden } from "./visit";
 import { hintDismissedFlag } from "./stored-flag";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { AmbianceAdminPanel } from "../_admin/ambiance-admin-panel";
@@ -149,7 +150,11 @@ const PlantLayer = memo(function PlantLayer({ items, focusId, placing }: { items
   );
 });
 
-export function GardenCanvas() {
+/**
+ * The garden. Your own by default; given `visit`, someone else's, look only:
+ * pan, zoom and tap a plant for its tags, but no edit mode (TODO 69, 79).
+ */
+export function GardenCanvas({ visit }: { visit?: VisitedGarden } = {}) {
   const canvasRef = useRef<HTMLElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef<Size>({ width: 0, height: 0 });
@@ -173,9 +178,17 @@ export function GardenCanvas() {
   /** The tile a plant is being chosen for, while the inventory is open. */
   const [pickerTile, setPickerTile] = useState<GardenTile | null>(null);
   const hintDismissed = hintDismissedFlag.useValue();
-  const plants = useInventory();
-  const placements = usePlacements();
-  const pendingId = pendingPlant.useValue();
+  const ownPlants = useInventory();
+  const ownPlacements = usePlacements();
+  const ownPendingId = pendingPlant.useValue();
+  const plants = visit ? visit.plants : ownPlants;
+  const placements = visit ? visit.placements : ownPlacements;
+  const pendingId = visit ? null : ownPendingId;
+
+  // Your own garden showing ends any visit, so Home leads here again.
+  useEffect(() => {
+    if (!visit) visiting.set(null);
+  }, [visit]);
 
   const items = useMemo(() => {
     const byId = new Map(plants.map((plant) => [plant.id, plant]));
@@ -543,15 +556,17 @@ export function GardenCanvas() {
           <button className="garden-control garden-reset" onClick={resetCamera} ref={resetRef} type="button">
             Reset
           </button>
-          <button
-            aria-label={isEditing ? undefined : "Edit garden"}
-            aria-pressed={isEditing}
-            className={isEditing ? "garden-control" : "garden-control garden-control-icon"}
-            onClick={toggleEditing}
-            type="button"
-          >
-            {isEditing ? (placingPlant ? "Cancel" : "Done") : <Image alt="" height={22} src="/icons/pencil.svg" width={22} />}
-          </button>
+          {visit ? null : (
+            <button
+              aria-label={isEditing ? undefined : "Edit garden"}
+              aria-pressed={isEditing}
+              className={isEditing ? "garden-control" : "garden-control garden-control-icon"}
+              onClick={toggleEditing}
+              type="button"
+            >
+              {isEditing ? (placingPlant ? "Cancel" : "Done") : <Image alt="" height={22} src="/icons/pencil.svg" width={22} />}
+            </button>
+          )}
         </div>
       </div>
       {isEditing ? (
@@ -568,8 +583,8 @@ export function GardenCanvas() {
       )}
       {/* Guests play a trial kept in this browser (TODO 75), so editing their
           garden reminds them it won't move to an account. */}
-      {isEditing && isGuest ? <p className="garden-guest-note">Plants you create in guest mode wont carry over to an account</p> : null}
-      {ADMIN_TOOLS && !pickerTile ? <AmbianceAdminPanel /> : null}
+      {isEditing && isGuest && !visit ? <p className="garden-guest-note">Plants you create in guest mode wont carry over to an account</p> : null}
+      {ADMIN_TOOLS && !pickerTile && !visit ? <AmbianceAdminPanel /> : null}
       {pickerTile ? (
         <div className="garden-picker" data-no-camera onPointerDown={stopPropagation} onPointerMove={stopPropagation} onPointerUp={stopPropagation}>
           <InventoryView mode="pick" onCancel={() => setPickerTile(null)} onPick={pickPlant} />

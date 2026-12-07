@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { gardenHref, useHomeHref } from "../_garden/visit";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /**
@@ -177,9 +179,33 @@ export function toggled(set: ReadonlySet<string>, id: string) {
 }
 
 /** The boxed house at the right of a toolbar: the way home to the garden, since the nav has no garden link. */
-export function HomeButton() {
+/**
+ * The artist's name on a picked card (Use in the Inventory, Add Plant in the
+ * Nursery): tapping it visits their garden. Your own plants show your name
+ * greyed out, since that's your garden already.
+ */
+export function ArtistButton({ artist, ownName, disabled = false }: { artist: string | null; ownName: string; disabled?: boolean }) {
+  const router = useRouter();
+  const name = artist ?? ownName;
+  const canVisit = artist !== null && artist !== "" && !disabled;
   return (
-    <Link aria-label="Home to your garden" className="icon-button" href="/">
+    <button
+      aria-label={canVisit ? `Visit ${artist}'s garden` : undefined}
+      className="card-action card-action-artist"
+      disabled={!canVisit}
+      onClick={() => router.push(gardenHref(name))}
+      type="button"
+    >
+      <span>{name}</span>
+    </button>
+  );
+}
+
+/** Home: your garden, or the garden you're visiting until you leave it with its back arrow. */
+export function HomeButton() {
+  const href = useHomeHref();
+  return (
+    <Link aria-label={href === "/" ? "Home to your garden" : "Back to the garden you're visiting"} className="icon-button" href={href}>
       <Image alt="" height={20} src="/figma/home.svg" width={19} />
     </Link>
   );

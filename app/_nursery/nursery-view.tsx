@@ -6,7 +6,7 @@ import { useAccount } from "../_account/account";
 import { useLimitLeft } from "../_lib/daily-limits";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { NurseryAdminBar } from "../_admin/nursery-admin-bar";
-import { edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "../_inventory/card-grid";
+import { ArtistButton, edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
 import { OwnedCard, PlantCard } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
@@ -237,7 +237,7 @@ export function NurseryView() {
                   {isSelected ? (
                     // The picked card turns into its buttons: Add Plant (then
                     // Confirm on the same button), and Cancel.
-                    <div aria-label={`“${card.name}”`} className="card-actions is-single" role="group">
+                    <div aria-label={`“${card.name}”`} className="card-actions is-single has-artist" role="group">
                       <button
                         aria-busy={busy}
                         autoFocus
@@ -249,6 +249,7 @@ export function NurseryView() {
                       >
                         {selected.confirming ? "Confirm" : "Add Plant"}
                       </button>
+                      <ArtistButton artist={card.artist} disabled={busy} ownName={account?.username ?? "You"} />
                       <button className="card-action card-action-wide" disabled={busy} onClick={() => setSelection(null)} type="button">
                         Cancel
                       </button>
