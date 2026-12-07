@@ -1,4 +1,4 @@
-import { layout, parsePlacements } from "../_garden/layout";
+import { parsePlacements, showPlayerGarden } from "../_garden/layout";
 import { inventory, plantFromCopy, plantFromRow, type InventoryPlant } from "../_inventory/inventory";
 import type { PlantRow } from "../_inventory/plant-actions";
 import { COPY_COLUMNS, type CopyRow } from "../_nursery/copies";
@@ -68,10 +68,8 @@ function show(id: string, { plants, copies, state: row, donated }: PlayerData) {
   luck.setPlayer(id, parseLuck(row ? { sincePity: row.since_pity, abysmals: row.abysmals, lastRoll: row.last_roll ?? undefined } : {}));
   const times = (value: unknown) => (Array.isArray(value) ? value.map(Number) : []);
   limitLog.setPlayer(id, { plants: times(row?.plant_times), donations: times(row?.donation_times) });
-  // Only plants they still have: a placement left behind by a plant deleted
-  // elsewhere would never show, and the next save drops it on the server too (TODO 84).
   const ids = new Set(owned.map((plant) => plant.id));
-  layout.setPlayer(id, parsePlacements(row?.garden ?? []).filter((placement) => ids.has(placement.plantId)));
+  showPlayerGarden(id, parsePlacements(row?.garden ?? []), (plantId) => ids.has(plantId));
 }
 
 /** Waits before trying again: 1 s, then 2, 4, 8… up to 30 s, or until the browser is back online. */

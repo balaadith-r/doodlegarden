@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { Stroke } from "../_drawing/drawing";
+import { saveGardenNow } from "../_garden/layout";
 import { loadPlayerData } from "../_lib/player-data";
 import { createMemoryValue, dataOwner } from "../_lib/stores";
 import { supabaseBrowser } from "../_lib/supabase/browser";
@@ -223,6 +224,8 @@ export function setPinned(slot: number, plantId: string | null) {
 
 /** Sign out: back to the guest's Sign up / Login page. */
 export async function signOut() {
+  // A garden change still waiting to be saved goes first: once signed out, it can't be (TODO 85).
+  await saveGardenNow();
   await supabaseBrowser().auth.signOut();
   setState({ status: "guest" });
 }

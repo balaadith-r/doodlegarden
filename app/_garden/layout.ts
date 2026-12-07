@@ -1,5 +1,5 @@
 import { saveGarden } from "../_inventory/plant-actions";
-import { createMemoryValue, createPlayerStore, createStoredJson } from "../_lib/stores";
+import { createMemoryValue, createPlayerStore, createStoredJson, dataOwner } from "../_lib/stores";
 import { GRID_COLUMNS, GRID_ROWS, sameTile, type GardenTile } from "./geometry";
 
 /**
@@ -27,10 +27,13 @@ export function parsePlacements(stored: unknown): Placement[] {
 export const layout = createPlayerStore(createStoredJson<Placement[]>("garden:layout", [], parsePlacements), []);
 
 const SAVE_DELAY_MS = 800;
+/** Set while a save is waiting to be sent (after a change, or to try again). */
 let saveTimer: number | undefined;
 /** Counts changes, so an answer to an older save never undoes a newer change. */
 let edits = 0;
 let failedSaves = 0;
+
+type SaveResult = Awaited<ReturnType<typeof saveGarden>>;
 
 function canSave() {
   // Never before it has loaded: the save replaces the whole garden, so saving
@@ -51,22 +54,107 @@ function scheduleSave(delay: number) {
   saveTimer = window.setTimeout(() => void save(), delay);
 }
 
-async function save() {
+/**
+ * Sends a waiting save now, instead of when its timer is up (TODO 85). Used
+ * when the page is hidden or closed, where the timer may never run, and
+ * before signing out, after which the save would be refused.
+ */
+export async function saveGardenNow(leaving = false) {
+  if (saveTimer === undefined) return;
+  window.clearTimeout(saveTimer);
+  await save(leaving);
+}
+
+/**
+ * When leaving, the save goes with `keepalive`, so it is still sent after the
+ * tab closes or the phone locks; a server action's request could be cut off.
+ * The garden is noted in this browser too, for a page that loads before
+ * that save is done (a reload, say).
+ */
+function send(placements: Placement[], leaving: boolean): Promise<SaveResult> {
+  if (!leaving) return saveGarden(placements);
+  noteLeaving(placements);
+  return fetch("/api/garden", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(placements) })
+    .then((response) => response.json() as Promise<SaveResult>);
+}
+
+async function save(leaving = false) {
+  saveTimer = undefined;
   if (!canSave()) return;
   const sent = layout.get();
   const editsSent = edits;
-  const result = await saveGarden(sent).catch(() => null);
-  // Changed again meanwhile: that change has its own save on the way.
-  if (editsSent !== edits || !canSave()) return;
+  const result = await send(sent, leaving).catch(() => null);
+  if (!canSave()) return;
   if (result?.ok) {
     failedSaves = 0;
+    forgetLeaving();
     // The server dropped plants that are gone (deleted elsewhere): drop them here too (TODO 84).
-    if (result.garden.length !== sent.length) layout.set(result.garden);
+    // Not if it changed again meanwhile: that change has its own save on the way.
+    if (editsSent === edits && result.garden.length !== sent.length) layout.set(result.garden);
     return;
   }
+  // A newer save is already waiting, and carries this garden too.
+  if (saveTimer !== undefined) return;
   // Not saved (offline, say): keep this garden and try again, 5 s, 10 s… up to a minute apart.
   failedSaves += 1;
   scheduleSave(Math.min(5000 * 2 ** (failedSaves - 1), 60_000));
+}
+
+/**
+ * The garden a page sent as it closed, kept for a minute. The save may still
+ * be on its way when the next page asks the server (a reload is quicker), and
+ * that page would show the garden from before, then save over the change with
+ * its next one.
+ */
+const LEAVING_KEY = "garden:leaving";
+const LEAVING_KEPT_MS = 60_000;
+
+function noteLeaving(garden: Placement[]) {
+  const owner = dataOwner.get();
+  if (typeof owner !== "object") return;
+  try {
+    localStorage.setItem(LEAVING_KEY, JSON.stringify({ id: owner.id, garden, at: Date.now() }));
+  } catch {
+    // Storage full or blocked: the save itself still goes.
+  }
+}
+
+function forgetLeaving() {
+  try {
+    localStorage.removeItem(LEAVING_KEY);
+  } catch {}
+}
+
+function leavingGarden(id: string): Placement[] | null {
+  try {
+    const note = JSON.parse(localStorage.getItem(LEAVING_KEY) ?? "null");
+    if (note?.id !== id || typeof note.at !== "number" || Date.now() - note.at > LEAVING_KEPT_MS) return null;
+    return parsePlacements(note.garden);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shows a signed-in player's garden once their data has loaded
+ * (player-data.ts): the one saved on the server, or the one a page sent as it
+ * closed a moment ago, which is saved again in case it hadn't landed (TODO 85).
+ * Only plants they still have: a placement left behind by a plant deleted
+ * elsewhere would never show, and the next save drops it on the server too (TODO 84).
+ */
+export function showPlayerGarden(id: string, saved: Placement[], owns: (plantId: string) => boolean) {
+  const leaving = leavingGarden(id);
+  layout.setPlayer(id, (leaving ?? saved).filter((placement) => owns(placement.plantId)));
+  if (leaving) changed();
+  else forgetLeaving();
+}
+
+if (typeof window !== "undefined") {
+  // Hidden covers switching apps, locking the phone and most tab closes; pagehide the rest.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void saveGardenNow(true);
+  });
+  window.addEventListener("pagehide", () => void saveGardenNow(true));
 }
 
 export const usePlacements = layout.useValue;

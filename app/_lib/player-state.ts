@@ -1,4 +1,5 @@
 import "server-only";
+import { GRID_COLUMNS, GRID_ROWS } from "../_garden/geometry";
 import type { LastRoll } from "../_rarity/roll";
 import { supabaseAdmin } from "./supabase/server";
 
@@ -45,6 +46,49 @@ export async function writeState(state: StateRow, change: Partial<StateRow>): Pr
     .select("id")
     .maybeSingle();
   return data !== null;
+}
+
+function isPlacement(value: unknown): value is Placement {
+  if (typeof value !== "object" || value === null) return false;
+  const { plantId, tile } = value as Placement;
+  if (typeof plantId !== "string" || typeof tile !== "object" || tile === null) return false;
+  const { column, row } = tile;
+  return Number.isInteger(column) && Number.isInteger(row) && column >= 0 && row >= 0 && column < GRID_COLUMNS && row < GRID_ROWS;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type SaveGardenResult = { ok: true; garden: Placement[] } | { ok: false };
+
+/**
+ * Saves which plant stands on which tile, for a signed-in player (id from the
+ * session, never from what was sent). Only the player's own live plants, one
+ * per tile. A placement whose plant is gone (deleted, maybe on another device)
+ * is dropped rather than failing the whole save (TODO 84); the answer is the
+ * garden as saved, so the browser can drop it too. Used by the saveGarden
+ * action and by /api/garden (the save sent as the page closes, TODO 85).
+ */
+export async function storeGarden(id: string, placements: unknown): Promise<SaveGardenResult> {
+  if (!Array.isArray(placements) || placements.length > GRID_COLUMNS * GRID_ROWS || !placements.every(isPlacement)) return { ok: false };
+  const tiles = new Set(placements.map(({ tile }) => `${tile.column},${tile.row}`));
+  if (tiles.size !== placements.length) return { ok: false };
+  // Ids that can't be a plant are dropped before asking (the database would refuse the whole question).
+  const ids = [...new Set(placements.map((placement) => placement.plantId))].filter((plantId) => UUID.test(plantId));
+  const live = new Set<string>();
+  if (ids.length > 0) {
+    // Originals and Nursery copies can both be planted.
+    const [plants, copies] = await Promise.all([
+      supabaseAdmin().from("plants").select("id").eq("owner", id).is("deleted_at", null).in("id", ids),
+      supabaseAdmin().from("copies").select("id").eq("owner", id).is("deleted_at", null).in("id", ids),
+    ]);
+    // Couldn't check: save nothing, rather than drop plants that may well be there.
+    if (plants.error || copies.error) return { ok: false };
+    for (const row of [...plants.data, ...copies.data]) live.add(row.id);
+  }
+  const garden = placements.filter(({ plantId }) => live.has(plantId)).map(({ plantId, tile }) => ({ plantId, tile: { column: tile.column, row: tile.row } }));
+  // Only the garden changes, so no version check: it can't clash with a roll.
+  const { error } = await supabaseAdmin().from("player_state").upsert({ id, garden }, { onConflict: "id" });
+  return error ? { ok: false } : { ok: true, garden };
 }
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
