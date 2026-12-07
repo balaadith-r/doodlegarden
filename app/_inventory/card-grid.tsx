@@ -178,7 +178,6 @@ export function toggled(set: ReadonlySet<string>, id: string) {
   return next;
 }
 
-/** The boxed house at the right of a toolbar: the way home to the garden, since the nav has no garden link. */
 /**
  * The artist's name on a picked card (Use in the Inventory, Add Plant in the
  * Nursery): tapping it visits their garden. Your own plants show your name
@@ -201,7 +200,11 @@ export function ArtistButton({ artist, ownName, disabled = false }: { artist: st
   );
 }
 
-/** Home: your garden, or the garden you're visiting until you leave it with its back arrow. */
+/**
+ * The boxed house at the right of a toolbar, the way home (the nav has no
+ * garden link): your garden, or the garden you're visiting until you leave it
+ * with its back arrow.
+ */
 export function HomeButton() {
   const href = useHomeHref();
   return (

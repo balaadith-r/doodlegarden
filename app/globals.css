@@ -509,6 +509,8 @@ button { font: inherit; }
 .me-google { align-items: center; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); cursor: pointer; display: flex; font: inherit; font-size: 40.4px; height: 49px; justify-content: center; line-height: 1; padding: 0.46em 0 0 30px; position: relative; white-space: nowrap; width: 100%; }
 .me-google-logo { left: 16px; position: absolute; top: 50%; translate: 0 -50%; }
 .me-google:disabled { cursor: progress; }
+/* Under the button, on the same line as "not now" (so nothing below moves). */
+.me-signin-failed { font-size: 26.4px; left: 0; line-height: 1; margin: 0; padding: 4px 0; position: absolute; top: calc(100% + 13.5px); white-space: nowrap; }
 .me-not-now { align-self: flex-end; background: none; border: 0; color: var(--ink); cursor: pointer; font: inherit; font-size: 26.4px; line-height: 1; margin: 13.5px 26px 0 0; padding: 4px 0; text-decoration: underline; text-decoration-skip-ink: none; text-decoration-thickness: 1.5px; text-underline-offset: 0.1em; }
 .me-unlocks { align-items: center; background: var(--paper); border: 2px solid var(--ink); bottom: max(24px, 100px - var(--short) / 2); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); display: flex; font: inherit; font-size: 36.3px; height: 41px; justify-content: center; left: 50%; line-height: 1; padding: 0.46em 0 0; position: absolute; translate: -50% 0; white-space: nowrap; width: 236px; }
 /* Greyed until there's an info screen for it. */

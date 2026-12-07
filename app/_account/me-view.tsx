@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { hasInk } from "../_drawing/drawing";
 import { HomeButton } from "../_inventory/card-grid";
@@ -56,14 +56,29 @@ export function MeView() {
 function SignUp() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // Sign-in didn't work (TODO 93): Google or Supabase turned it down on the way
+  // back (/auth/callback sends ?signin=failed), or it couldn't start. This
+  // screen only shows in the browser, once the account is known, so the
+  // address can be read straight away.
+  const [failed, setFailed] = useState(() => new URLSearchParams(window.location.search).get("signin") === "failed");
+
+  // Shown once: the address goes back to plain /me, so a reload doesn't repeat it.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("signin")) return;
+    url.searchParams.delete("signin");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
 
   async function google() {
     setBusy(true);
+    setFailed(false);
     try {
       // Leaves for Google; it comes back to this page signed in.
       await continueWithGoogle();
     } catch {
       setBusy(false);
+      setFailed(true);
     }
   }
 
@@ -90,6 +105,11 @@ function SignUp() {
             <Image alt="" className="me-google-logo" height={24} src="/figma/me/google.svg" width={24} />
             <span>Continue with Google</span>
           </button>
+          {failed ? (
+            <p className="me-signin-failed" role="alert">
+              Couldn&apos;t sign in, try again
+            </p>
+          ) : null}
         </div>
         <button className="me-not-now" onClick={notNow} type="button">
           not now

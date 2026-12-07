@@ -583,7 +583,7 @@ export function GardenCanvas({ visit }: { visit?: VisitedGarden } = {}) {
       )}
       {/* Guests play a trial kept in this browser (TODO 75), so editing their
           garden reminds them it won't move to an account. */}
-      {isEditing && isGuest && !visit ? <p className="garden-guest-note">Plants you create in guest mode wont carry over to an account</p> : null}
+      {isEditing && isGuest && !visit ? <p className="garden-guest-note">Plants you create in guest mode won&apos;t carry over to an account</p> : null}
       {ADMIN_TOOLS && !pickerTile && !visit ? <AmbianceAdminPanel /> : null}
       {pickerTile ? (
         <div className="garden-picker" data-no-camera onPointerDown={stopPropagation} onPointerMove={stopPropagation} onPointerUp={stopPropagation}>

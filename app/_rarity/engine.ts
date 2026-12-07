@@ -49,7 +49,9 @@ export const rarityEngine = {
     if (id) return applied(id, await createPlantOnServer({ name: input.name, drawing: input.drawing }));
     if (limitLeft("plants").left <= 0) throw new Error("limit");
     const plantId = newId();
-    const outcome = rollFor(plantId, luck.get());
+    // Only the counters: the whole luck would carry the last roll along inside this one (TODO 89).
+    const { sincePity, abysmals } = luck.get();
+    const outcome = rollFor(plantId, { sincePity, abysmals });
     luck.set({ ...outcome.counters, lastRoll: outcome.lastRoll });
     spendLimit("plants");
     return addPlant({ id: plantId, ...input, rarity: outcome.rarity });
