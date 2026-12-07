@@ -2,8 +2,8 @@ import { ADMIN_TOOLS } from "../_admin/admin";
 import { ANCHOR, BOX, DRAWING_TO_WORLD, FULL_BOX, perchPoints, type Bounds } from "../_drawing/drawing";
 import { drawingSvg, upgradeSvgDrawing } from "../_drawing/packed";
 import type { PlantArt } from "../_garden/garden-data";
-import { removeFromGarden } from "../_garden/layout";
-import { createPlayerStore, createStoredJson } from "../_lib/stores";
+import { putBackInGarden, removeFromGarden } from "../_garden/layout";
+import { createPlayerStore, createStoredJson, playerId } from "../_lib/stores";
 import type { CopyRow } from "../_nursery/copies";
 import { adminSetRarity, deletePlant as deletePlantOnServer, type PlantRow } from "./plant-actions";
 import { isRarity, type Rarity } from "../_rarity/rarity";
@@ -152,18 +152,28 @@ export function applyAdminRarity(plantId: string, rarity: Rarity) {
 
 /** Deletes a plant for good, clearing every tile it stands on. */
 export function deletePlant(id: string) {
-  const before = inventory.get();
-  removeFromGarden(id);
-  inventory.update((current) => current.filter((plant) => plant.id !== id));
-  // A signed-in player's server deletes it (and clears its tiles); if that
-  // fails, the plant comes back.
-  if (inventory.isPlayer()) {
-    void deletePlantOnServer(id)
-      .catch(() => ({ ok: false }))
-      .then(({ ok }) => {
-        if (!ok && inventory.isPlayer()) inventory.set(before);
-      });
-  }
+  const plant = inventory.get().find((entry) => entry.id === id);
+  if (!plant) return;
+  const spots = removeFromGarden(id);
+  inventory.update((current) => current.filter((entry) => entry.id !== id));
+  // A signed-in player's server deletes it; if it won't, the plant comes back.
+  const askedBy = playerId();
+  if (!askedBy) return;
+  void deletePlantOnServer(id)
+    .catch(() => ({ ok: false }))
+    .then(({ ok }) => {
+      if (ok || playerId() !== askedBy) return;
+      // Only this plant and its tiles: whatever else changed meanwhile (a
+      // plant made, a copy added, a tile planted) stays (TODO 90).
+      inventory.update((current) => (current.some((entry) => entry.id === id) ? current : withPlant(current, plant)));
+      putBackInGarden(spots);
+    });
+}
+
+/** The list with `plant` back in its place: oldest first, as the inventory is kept. */
+function withPlant(plants: InventoryPlant[], plant: InventoryPlant) {
+  const index = plants.findIndex((entry) => entry.createdAt > plant.createdAt);
+  return index === -1 ? [...plants, plant] : [...plants.slice(0, index), plant, ...plants.slice(index)];
 }
 
 export function svgDataUrl(svg: string) {

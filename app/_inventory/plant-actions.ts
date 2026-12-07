@@ -96,7 +96,13 @@ export async function spendLuckyPick(plantId: string): Promise<PlantResult> {
 /**
  * Deletes a plant for good (from the player's view: the row is kept, marked
  * deleted, so its daily-limit slot isn't given back and copies can still
- * point to it later). Also takes it off the garden.
+ * point to it later).
+ *
+ * The garden isn't touched here: the browser takes the plant off its tiles
+ * and saves the garden (saveGarden), the one place the garden is written, so
+ * a delete and a save can't overwrite each other (TODO 91). A spot left
+ * behind (that save never sent) shows nowhere: loading, saving and public
+ * gardens all skip plants that are gone (TODO 84).
  */
 export async function deletePlant(plantId: string): Promise<{ ok: boolean }> {
   const id = await signedInPlayer();
@@ -109,10 +115,6 @@ export async function deletePlant(plantId: string): Promise<{ ok: boolean }> {
   if (plant.length === 0) {
     const { error: copyError } = await admin.from("copies").update({ deleted_at: deletedAt }).eq("id", plantId).eq("owner", id).is("deleted_at", null);
     if (copyError) return { ok: false };
-  }
-  const state = await readState(id);
-  if (state.garden.some((placement) => placement.plantId === plantId)) {
-    await writeState(state, { garden: state.garden.filter((placement) => placement.plantId !== plantId) });
   }
   return { ok: true };
 }

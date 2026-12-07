@@ -175,12 +175,29 @@ export function stashTile(tile: GardenTile) {
   changed();
 }
 
-/** Takes a plant off every tile it stands on. */
-export function removeFromGarden(plantId: string) {
-  // A signed-in player's server takes it off too, when the plant is deleted.
-  // Counted as a change, so an answer to a save sent before can't put it back.
-  edits += 1;
+/**
+ * Takes a plant off every tile it stands on (it's being deleted), and gives
+ * back the spots it stood on. A signed-in player's garden is saved as after
+ * any change: that save is what clears it on the server too (TODO 91).
+ */
+export function removeFromGarden(plantId: string): Placement[] {
+  const removed = layout.get().filter((placement) => placement.plantId === plantId);
+  if (removed.length === 0) return [];
   layout.update((current) => current.filter((placement) => placement.plantId !== plantId));
+  changed();
+  return removed;
+}
+
+/**
+ * Puts a plant back where it stood (its delete was refused), on the tiles
+ * that are still empty: anything planted there since stays (TODO 90).
+ */
+export function putBackInGarden(spots: Placement[]) {
+  const current = layout.get();
+  const back = spots.filter((spot) => !placementAt(current, spot.tile));
+  if (back.length === 0) return;
+  layout.set([...current, ...back]);
+  changed();
 }
 
 /**
