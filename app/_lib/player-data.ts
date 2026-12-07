@@ -72,8 +72,11 @@ function show(id: string, { plants, copies, state: row, donated }: PlayerData) {
   showPlayerGarden(id, parsePlacements(row?.garden ?? []), (plantId) => ids.has(plantId));
 }
 
-/** Waits before trying again: 1 s, then 2, 4, 8… up to 30 s, or until the browser is back online. */
-function waitToRetry(attempt: number) {
+/**
+ * Waits before trying again: 1 s, then 2, 4, 8… up to 30 s, or until the
+ * browser is back online. Also used for the profile (account.ts).
+ */
+export function waitToRetry(attempt: number) {
   return new Promise<void>((resolve) => {
     const done = () => {
       window.clearTimeout(timer);

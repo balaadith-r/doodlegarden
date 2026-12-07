@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { Stroke } from "../_drawing/drawing";
 import { saveGardenNow } from "../_garden/layout";
-import { loadPlayerData } from "../_lib/player-data";
+import { loadPlayerData, waitToRetry } from "../_lib/player-data";
 import { createMemoryValue, dataOwner } from "../_lib/stores";
 import { supabaseBrowser } from "../_lib/supabase/browser";
 import { adminDeleteProfile, createProfile, savePins, updateProfile as saveProfile, type ActionResult, type ProfileRow } from "./account-actions";
@@ -80,20 +80,46 @@ function toAccount(row: ProfileRow, email: string): Account {
 }
 
 let loadingFor: string | null = null;
+/** Counts profile loads, so only the latest one shows its answer or keeps trying. */
+let latestProfileLoad = 0;
 
-/** Looks up the signed-in player's profile (or none: a new player). */
+/**
+ * Looks up the signed-in player's profile (or none: a new player). If it
+ * can't be read, the page stays "loading" and tries again (1 s, 2 s, 4 s… up
+ * to 30 s, sooner when back online) until it can (TODO 87). Showing them as a
+ * guest instead would put the plants they make into the guest's game, which
+ * never carries over; showing "new" would offer to make a second profile.
+ */
 async function loadProfile(userId: string, email: string) {
+  const run = ++latestProfileLoad;
   loadingFor = userId;
-  const { data, error } = await supabaseBrowser().from("profiles").select("id, username, signature, name_changes_left, pinned, created_at").eq("id", userId).maybeSingle<ProfileRow>();
-  if (loadingFor !== userId) return;
-  playerId = userId;
-  if (error) {
-    // Couldn't reach the database: treat as signed out for now rather than
-    // offering to make a second profile.
-    setState({ status: "guest" });
-    return;
+  // Not the latest load any more, or signed out (or in as someone else) meanwhile.
+  const wanted = () => run === latestProfileLoad && loadingFor === userId;
+  for (let attempt = 0; ; attempt++) {
+    const { data, error } = await supabaseBrowser()
+      .from("profiles")
+      .select("id, username, signature, name_changes_left, pinned, created_at")
+      .eq("id", userId)
+      .maybeSingle<ProfileRow>()
+      .then(
+        (answer) => answer,
+        () => ({ data: null, error: true }),
+      );
+    if (!wanted()) return;
+    if (!error) {
+      playerId = userId;
+      setState(data ? { status: "ready", account: toAccount(data, email) } : { status: "new", email });
+      return;
+    }
+    // This player, already shown (a repeat sign-in event, say), stays as they
+    // are; anyone else shown (a guest, another player) makes way.
+    if (state.status !== "loading" && !(state.status === "ready" && playerId === userId)) {
+      playerId = null;
+      setState(LOADING);
+    }
+    await waitToRetry(attempt);
+    if (!wanted()) return;
   }
-  setState(data ? { status: "ready", account: toAccount(data, email) } : { status: "new", email });
 }
 
 /** Starts following the session, once per page, in the browser. */
