@@ -126,7 +126,13 @@ export function newId() {
 
 export function addPlant(plant: Pick<InventoryPlant, "id" | "name" | "drawing" | "bounds" | "rarity">): InventoryPlant {
   const created: InventoryPlant = { ...plant, artist: null, createdAt: Date.now() };
-  inventory.update((current) => [...current, created]);
+  const before = inventory.get();
+  if (!inventory.update((current) => [...current, created])) {
+    // A guest's browser couldn't keep it (storage full or blocked): it would
+    // be gone after a reload, so it isn't added at all and Create says so (TODO 32).
+    inventory.set(before);
+    throw new Error("not-saved");
+  }
   return created;
 }
 

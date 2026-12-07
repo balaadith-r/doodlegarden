@@ -55,9 +55,12 @@ export const rarityEngine = {
     // Only the counters: the whole luck would carry the last roll along inside this one (TODO 89).
     const { sincePity, abysmals } = luck.get();
     const outcome = rollFor(plantId, { sincePity, abysmals });
+    // The plant first: if this browser can't keep it, it throws and nothing
+    // is spent, so Create says "Couldn't save" and the drawing stays (TODO 32).
+    const plant = addPlant({ id: plantId, ...input, rarity: outcome.rarity });
     luck.set({ ...outcome.counters, lastRoll: outcome.lastRoll });
     spendLimit("plants");
-    return addPlant({ id: plantId, ...input, rarity: outcome.rarity });
+    return plant;
   },
 
   /**

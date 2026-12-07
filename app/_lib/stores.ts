@@ -5,7 +5,10 @@ import { useSyncExternalStore } from "react";
  * component that reads it, including other open tabs. TEMPORARY home for game
  * data until there is a backend. If storage is unavailable (private mode,
  * blocked site data, quota) the value still works for this session; it just
- * does not survive a reload.
+ * does not survive a reload. `set` says whether it was saved, so a change
+ * that matters (a new plant) can be refused instead of silently lost (TODO
+ * 32), and every `set` tries storage again, so saving picks up once there's
+ * room.
  *
  * `parse` receives whatever JSON was stored and must return a valid value, so
  * data saved by an older version of the app is upgraded as it is read; the
@@ -56,21 +59,26 @@ export function createStoredJson<T>(key: string, empty: T, parse: (stored: unkno
     return cache.value;
   }
 
-  function set(value: T) {
+  /** Shows the value, and saves it if it can: true if saved. */
+  function set(value: T): boolean {
     memory = value;
+    let saved = true;
     try {
       const raw = JSON.stringify(serialize(value));
       window.localStorage.setItem(key, raw);
       cache = { raw, value };
+      storageWorks = true;
     } catch {
       // Keep going from memory, or the stale stored copy would win on read.
       storageWorks = false;
+      saved = false;
     }
     listeners.forEach((listener) => listener());
+    return saved;
   }
 
-  function update(change: (current: T) => T) {
-    set(change(get()));
+  function update(change: (current: T) => T): boolean {
+    return set(change(get()));
   }
 
   function subscribe(listener: () => void) {
@@ -201,17 +209,26 @@ export function createPlayerStore<T>(local: ReturnType<typeof createStoredJson<T
     listeners.forEach((listener) => listener());
   }
 
-  function set(value: T) {
+  /**
+   * True if the change took: for a guest, saved in this browser (false if
+   * storage is full or blocked: it still shows until a reload); for a player,
+   * shown (the caller saves it on the server).
+   */
+  function set(value: T): boolean {
     const current = owner();
-    if (current === "guest") local.set(value);
+    if (current === "guest") return local.set(value);
     // A player's copy only changes once it has loaded: a change made to the
     // empty stand-in would pass for all of their data (and a garden saved
     // from it would wipe the real one). The load brings the server's answer.
-    else if (current !== null && player?.id === current.id) setPlayer(current.id, value);
+    if (current !== null && player?.id === current.id) {
+      setPlayer(current.id, value);
+      return true;
+    }
+    return false;
   }
 
-  function update(change: (value: T) => T) {
-    set(change(get()));
+  function update(change: (value: T) => T): boolean {
+    return set(change(get()));
   }
 
   function subscribe(listener: () => void) {
