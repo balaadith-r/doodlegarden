@@ -296,7 +296,8 @@ export class ButterflySystem {
 
   /** One frame; see LeafSystem.update for `energy`, `shade` and `running`. */
   update(now: number, dt: number, s: AmbianceSettings, energy: number, shade: number, running: boolean, windAt: (x: number) => WindSample) {
-    const wanted = s.butterflyCount + this.extra;
+    // Butterflies come with the third bee: only once the garden has beeThreeFrom plants.
+    const wanted = (this.perches.length >= s.beeThreeFrom ? s.butterflyCount : 0) + this.extra;
     const staying = this.flock.filter((butterfly) => !butterfly.leaving).length;
     if (running && this.perches.length > 0) {
       if (this.nextButterfly === 0) this.nextButterfly = now + random(1, 3);

@@ -79,7 +79,7 @@ export type AmbianceSettings = {
   beeCount: number;
   /** Fewer plants, fewer bees: one bee below this many plants, two from it. */
   beeTwoFrom: number;
-  /** Three bees from this many plants (never more than beeCount). */
+  /** Three bees, and the butterflies, from this many plants (never more bees than beeCount). */
   beeThreeFrom: number;
   /** Bee size: 1 draws the art with lines as thick as the plant pen. */
   beeSize: number;
@@ -209,7 +209,7 @@ export const NUMBER_SETTINGS: { group: string; key: NumberSetting; label: string
   { group: "Leaves", key: "leafRest", label: "Rest (s)", min: 0, max: 30, step: 0.5 },
   { group: "Bees", key: "beeCount", label: "Most at once", min: 0, max: 3, step: 1 },
   { group: "Bees", key: "beeTwoFrom", label: "2 bees from (plants)", min: 1, max: 40, step: 1 },
-  { group: "Bees", key: "beeThreeFrom", label: "3 bees from (plants)", min: 1, max: 60, step: 1 },
+  { group: "Bees", key: "beeThreeFrom", label: "3 bees + butterflies from", min: 1, max: 60, step: 1 },
   { group: "Bees", key: "beeSize", label: "Size", min: 0.4, max: 3, step: 0.05 },
   { group: "Bees", key: "beeSpeed", label: "Speed", min: 10, max: 200, step: 1 },
   { group: "Bees", key: "beeBuzz", label: "Buzz", min: 0, max: 5, step: 0.1 },
