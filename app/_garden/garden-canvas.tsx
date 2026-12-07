@@ -19,6 +19,7 @@ import {
 import { inventoryArt, useInventory, type InventoryPlant } from "../_inventory/inventory";
 import { InventoryView } from "../_inventory/inventory-view";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
+import { dataOwner } from "../_lib/stores";
 import type { GardenItem } from "./garden-data";
 import { depthOrder, OVER_GARDEN, sameTile, tileCenter, tileDepth, tileKey, worldToTile, type GardenTile, type Point } from "./geometry";
 import { FenceLayer } from "./fence-layer";
@@ -188,6 +189,7 @@ export function GardenCanvas() {
   // That also opens edit mode, and the next tile tapped gets it.
   const placingPlant = pendingId ? (plants.find((plant) => plant.id === pendingId) ?? null) : null;
   const isEditing = editing || placingPlant !== null;
+  const isGuest = dataOwner.useValue() === "guest";
   const activeTile = placingPlant ? null : selectedTile;
   const selectedItem = activeTile ? (items.find((item) => sameTile(item.tile, activeTile)) ?? null) : null;
   const selectedPlant = selectedItem ? (plants.find((plant) => plant.id === selectedItem.plantId) ?? null) : null;
@@ -564,6 +566,9 @@ export function GardenCanvas() {
           <span className="hint-mouse">Drag to move · Scroll to zoom</span>
         </p>
       )}
+      {/* Guests play a trial kept in this browser (TODO 75), so editing their
+          garden reminds them it won't move to an account. */}
+      {isEditing && isGuest ? <p className="garden-guest-note">Plants you create in guest mode wont carry over to an account</p> : null}
       {ADMIN_TOOLS && !pickerTile ? <AmbianceAdminPanel /> : null}
       {pickerTile ? (
         <div className="garden-picker" data-no-camera onPointerDown={stopPropagation} onPointerMove={stopPropagation} onPointerUp={stopPropagation}>

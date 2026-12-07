@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Just_Another_Hand, Katibeh } from "next/font/google";
+import { AccountFollower } from "./_account/account-follower";
 import "./globals.css";
 
 const handFont = Just_Another_Hand({
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${handFont.variable} ${signUpFont.variable}`}>
       <body>
+        <AccountFollower />
         {children}
         {/* Only shown on screens too narrow for the game (see globals.css). */}
         <div className="too-small">

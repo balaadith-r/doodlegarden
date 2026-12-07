@@ -104,6 +104,8 @@ button { font: inherit; }
 .garden-hint { bottom: 20px; font-family: var(--font-hand), cursive; font-size: 24px; left: 50%; line-height: 40px; margin: 0; pointer-events: none; position: absolute; translate: -50% 0; white-space: nowrap; }
 .garden-hint { transition: opacity 0.4s ease; }
 .garden-hint.is-dismissed { opacity: 0; }
+/* Centred above the hint while a guest edits their garden (TODO 75). */
+.garden-guest-note { bottom: 60px; font-family: var(--font-hand), cursive; font-size: 24px; left: 50%; line-height: 1.1; margin: 0; max-width: calc(100% - 28px); pointer-events: none; position: absolute; text-align: center; translate: -50% 0; width: max-content; }
 /* The hint names the gesture for the device: pinch on touch screens, scroll
    with a mouse or trackpad. */
 .hint-touch { display: none; }
@@ -136,6 +138,7 @@ button { font: inherit; }
 .garden-control { padding-bottom: 3px; padding-top: calc(3px + 0.26em); }
 .creator-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .creator-button:disabled { cursor: default; opacity: 0.4; }
+.creator-button[aria-disabled="true"] { cursor: default; opacity: 0.4; pointer-events: none; }
 .creator-button[aria-pressed="true"] { background: rgb(62 62 62 / 0.12); box-shadow: inset 0 0 0 1px var(--ink); }
 .creator-icon-button { width: 41.03px; }
 .creator-icon-button img { display: block; }
@@ -185,6 +188,8 @@ button { font: inherit; }
   /* The buttons fill the bottom row on a phone, so the hint sits above. It is
      hidden while a tile is selected, when its options take that spot. */
   .garden-hint { bottom: 60px; font-size: 21px; left: auto; line-height: 1; right: 14px; translate: none; }
+  /* The hint and buttons fill the bottom right, so the guest note goes to the top. */
+  .garden-guest-note { bottom: auto; font-size: 21px; top: 14px; }
 }
 /* Rarity colours, from the Figma inventory design. The two dark ones take
    paper-coloured text. Ultra Legendary cycles through the colour wheel where

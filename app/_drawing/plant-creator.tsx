@@ -22,7 +22,7 @@ const NAME_LIMIT = 20;
 const TILE = { x: 46.913 - 79.11, y: 362.871 - 255.57, width: 308.174, height: 171.014 };
 const STAGE = { x: TILE.x, y: 0, width: TILE.width, height: TILE.y + TILE.height };
 
-function DrawingStage({ strokes, tool, onCommit }: { strokes: Stroke[]; tool: Tool; onCommit: (segments: Stroke[]) => void }) {
+function DrawingStage({ strokes, tool, locked, onCommit }: { strokes: Stroke[]; tool: Tool; locked: boolean; onCommit: (segments: Stroke[]) => void }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const { live, handlers } = useStrokeInput(svgRef, BOX, tool, onCommit);
   // Mask and clip ids must be unique on the page and valid inside url(#...).
@@ -39,7 +39,7 @@ function DrawingStage({ strokes, tool, onCommit }: { strokes: Stroke[]; tool: To
     <svg
       aria-label="Drawing area"
       className={tool === "eraser" ? "drawing-stage is-erasing" : "drawing-stage"}
-      {...handlers}
+      {...(locked ? {} : handlers)}
       ref={svgRef}
       role="img"
       viewBox={`${STAGE.x} ${STAGE.y} ${STAGE.width} ${STAGE.height}`}
@@ -129,6 +129,9 @@ export function PlantCreator() {
   const [failed, setFailed] = useState(false);
   const note = limitReached ? `Daily limit of ${DAILY_LIMITS.plants} plants reached` : tooSmall ? "Plant too small" : failed ? "Couldn't save, try again" : null;
   const canCreate = isBigEnough(strokes) && name.trim().length > 0 && !creating && plantsToday.left > 0;
+  // While the plant is being made (a server call for players), nothing can
+  // change: strokes drawn now would be wiped, and Discard couldn't stop it.
+  const editingLocked = previewing || creating;
 
   // There is nothing to erase on an empty canvas, so emptying it (by erasing,
   // undoing or clearing) also puts the pen back in hand.
@@ -199,30 +202,30 @@ export function PlantCreator() {
       </div>
 
       <div className="creator-stage">
-        {previewing ? <PlantPreview strokes={strokes} /> : <DrawingStage onCommit={commit} strokes={strokes} tool={tool} />}
+        {previewing ? <PlantPreview strokes={strokes} /> : <DrawingStage locked={creating} onCommit={commit} strokes={strokes} tool={tool} />}
       </div>
 
       <div className="creator-tools" role="toolbar" aria-label="Drawing tools">
-        <button aria-label="Undo" className="creator-button creator-icon-button" disabled={previewing || history.length === 0} onClick={undo} type="button">
+        <button aria-label="Undo" className="creator-button creator-icon-button" disabled={editingLocked || history.length === 0} onClick={undo} type="button">
           <Image alt="" height={15} src="/figma/plant-new/undo.svg" width={16} />
         </button>
         <button
           aria-label="Eraser"
           aria-pressed={tool === "eraser"}
           className="creator-button creator-icon-button"
-          disabled={previewing || !hasInk(strokes)}
+          disabled={editingLocked || !hasInk(strokes)}
           onClick={() => setTool(tool === "eraser" ? "pen" : "eraser")}
           type="button"
         >
           <Image alt="" height={20} src="/figma/plant-new/eraser.svg" width={20} />
         </button>
-        <button aria-label="Clear drawing" className="creator-button creator-icon-button" disabled={previewing || strokes.length === 0} onClick={clear} type="button">
+        <button aria-label="Clear drawing" className="creator-button creator-icon-button" disabled={editingLocked || strokes.length === 0} onClick={clear} type="button">
           <Image alt="" height={17} src="/figma/plant-new/trash.svg" width={15.5} />
         </button>
         <button
           aria-pressed={previewing}
           className="creator-button creator-text-button"
-          disabled={!previewing && !hasInk(strokes)}
+          disabled={creating || (!previewing && !hasInk(strokes))}
           onClick={() => setPreviewing(!previewing)}
           type="button"
         >
@@ -232,7 +235,7 @@ export function PlantCreator() {
 
       <label className="creator-name">
         <span className="sr-only">Plant name</span>
-        <input maxLength={NAME_LIMIT} onChange={(event) => setName(event.target.value)} placeholder="Give it a name..." type="text" value={name} />
+        <input maxLength={NAME_LIMIT} onChange={(event) => setName(event.target.value)} placeholder="Give it a name..." readOnly={creating} type="text" value={name} />
         <span aria-live="polite" className="creator-count">
           {name.length}/{NAME_LIMIT}
         </span>
@@ -240,7 +243,13 @@ export function PlantCreator() {
 
       <div className="creator-actions">
         {/* There is no back button, so Discard is the way home. */}
-        <Link className="creator-button creator-text-button creator-discard" href="/" onClick={reset}>
+        <Link
+          aria-disabled={creating}
+          className="creator-button creator-text-button creator-discard"
+          href="/"
+          onClick={(event) => (creating ? event.preventDefault() : reset())}
+          tabIndex={creating ? -1 : undefined}
+        >
           Discard
         </Link>
         <button className="creator-button creator-text-button creator-create" disabled={!canCreate} type="submit">
