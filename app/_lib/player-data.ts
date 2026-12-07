@@ -62,12 +62,16 @@ function show(id: string, { plants, copies, state: row, donated }: PlayerData) {
   // Originals and Nursery copies together, oldest first, as the inventory lists them.
   const originals = (plants as PlantRow[]).map(plantFromRow);
   const copied = (copies as unknown as CopyRow[]).map(plantFromCopy).filter((plant): plant is InventoryPlant => plant !== null);
-  inventory.setPlayer(id, [...originals, ...copied].sort((a, b) => a.createdAt - b.createdAt));
+  const owned = [...originals, ...copied].sort((a, b) => a.createdAt - b.createdAt);
+  inventory.setPlayer(id, owned);
   donatedPlants.setPlayer(id, donated.map((listing) => listing.plant_id as string));
   luck.setPlayer(id, parseLuck(row ? { sincePity: row.since_pity, abysmals: row.abysmals, lastRoll: row.last_roll ?? undefined } : {}));
   const times = (value: unknown) => (Array.isArray(value) ? value.map(Number) : []);
   limitLog.setPlayer(id, { plants: times(row?.plant_times), donations: times(row?.donation_times) });
-  layout.setPlayer(id, parsePlacements(row?.garden ?? []));
+  // Only plants they still have: a placement left behind by a plant deleted
+  // elsewhere would never show, and the next save drops it on the server too (TODO 84).
+  const ids = new Set(owned.map((plant) => plant.id));
+  layout.setPlayer(id, parsePlacements(row?.garden ?? []).filter((placement) => ids.has(placement.plantId)));
 }
 
 /** Waits before trying again: 1 s, then 2, 4, 8… up to 30 s, or until the browser is back online. */

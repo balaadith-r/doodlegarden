@@ -126,26 +126,39 @@ function isPlacement(value: unknown): value is Placement {
   return Number.isInteger(column) && Number.isInteger(row) && column >= 0 && row >= 0 && column < GRID_COLUMNS && row < GRID_ROWS;
 }
 
-/** Saves which plant stands on which tile. Only the player's own plants, one per tile. */
-export async function saveGarden(placements: Placement[]): Promise<{ ok: boolean }> {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type SaveGardenResult = { ok: true; garden: Placement[] } | { ok: false };
+
+/**
+ * Saves which plant stands on which tile. Only the player's own live plants,
+ * one per tile. A placement whose plant is gone (deleted, maybe on another
+ * device) is dropped rather than failing the whole save (TODO 84); the answer
+ * is the garden as saved, so the browser can drop it too.
+ */
+export async function saveGarden(placements: Placement[]): Promise<SaveGardenResult> {
   const id = await signedInPlayer();
   if (!id) return { ok: false };
   if (!Array.isArray(placements) || placements.length > GRID_COLUMNS * GRID_ROWS || !placements.every(isPlacement)) return { ok: false };
   const tiles = new Set(placements.map(({ tile }) => `${tile.column},${tile.row}`));
   if (tiles.size !== placements.length) return { ok: false };
-  const ids = [...new Set(placements.map((placement) => placement.plantId))];
+  // Ids that can't be a plant are dropped before asking (the database would refuse the whole question).
+  const ids = [...new Set(placements.map((placement) => placement.plantId))].filter((plantId) => UUID.test(plantId));
+  const live = new Set<string>();
   if (ids.length > 0) {
     // Originals and Nursery copies can both be planted.
     const [plants, copies] = await Promise.all([
       supabaseAdmin().from("plants").select("id").eq("owner", id).is("deleted_at", null).in("id", ids),
       supabaseAdmin().from("copies").select("id").eq("owner", id).is("deleted_at", null).in("id", ids),
     ]);
-    if ((plants.data?.length ?? 0) + (copies.data?.length ?? 0) !== ids.length) return { ok: false };
+    // Couldn't check: save nothing, rather than drop plants that may well be there.
+    if (plants.error || copies.error) return { ok: false };
+    for (const row of [...plants.data, ...copies.data]) live.add(row.id);
   }
-  const garden = placements.map(({ plantId, tile }) => ({ plantId, tile: { column: tile.column, row: tile.row } }));
+  const garden = placements.filter(({ plantId }) => live.has(plantId)).map(({ plantId, tile }) => ({ plantId, tile: { column: tile.column, row: tile.row } }));
   // Only the garden changes, so no version check: it can't clash with a roll.
   const { error } = await supabaseAdmin().from("player_state").upsert({ id, garden }, { onConflict: "id" });
-  return { ok: !error };
+  return error ? { ok: false } : { ok: true, garden };
 }
 
 // ADMIN ONLY, development only (same switch as ADMIN_TOOLS in app/_admin/admin.ts:

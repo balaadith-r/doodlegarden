@@ -28,18 +28,45 @@ export const layout = createPlayerStore(createStoredJson<Placement[]>("garden:la
 
 const SAVE_DELAY_MS = 800;
 let saveTimer: number | undefined;
+/** Counts changes, so an answer to an older save never undoes a newer change. */
+let edits = 0;
+let failedSaves = 0;
 
-/**
- * A signed-in player's garden is saved on the server shortly after it changes.
- * Never before it has loaded: the save replaces the whole garden, so saving
- * the empty stand-in would wipe it (TODO 83).
- */
+function canSave() {
+  // Never before it has loaded: the save replaces the whole garden, so saving
+  // the empty stand-in would wipe it (TODO 83).
+  return layout.isPlayer() && layout.isLoaded();
+}
+
+/** A signed-in player's garden is saved on the server shortly after it changes. */
 function changed() {
-  if (!layout.isPlayer() || !layout.isLoaded()) return;
+  edits += 1;
+  if (!canSave()) return;
+  failedSaves = 0;
+  scheduleSave(SAVE_DELAY_MS);
+}
+
+function scheduleSave(delay: number) {
   window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    if (layout.isPlayer() && layout.isLoaded()) void saveGarden(layout.get()).catch(() => undefined);
-  }, SAVE_DELAY_MS);
+  saveTimer = window.setTimeout(() => void save(), delay);
+}
+
+async function save() {
+  if (!canSave()) return;
+  const sent = layout.get();
+  const editsSent = edits;
+  const result = await saveGarden(sent).catch(() => null);
+  // Changed again meanwhile: that change has its own save on the way.
+  if (editsSent !== edits || !canSave()) return;
+  if (result?.ok) {
+    failedSaves = 0;
+    // The server dropped plants that are gone (deleted elsewhere): drop them here too (TODO 84).
+    if (result.garden.length !== sent.length) layout.set(result.garden);
+    return;
+  }
+  // Not saved (offline, say): keep this garden and try again, 5 s, 10 s… up to a minute apart.
+  failedSaves += 1;
+  scheduleSave(Math.min(5000 * 2 ** (failedSaves - 1), 60_000));
 }
 
 export const usePlacements = layout.useValue;
@@ -63,6 +90,8 @@ export function stashTile(tile: GardenTile) {
 /** Takes a plant off every tile it stands on. */
 export function removeFromGarden(plantId: string) {
   // A signed-in player's server takes it off too, when the plant is deleted.
+  // Counted as a change, so an answer to a save sent before can't put it back.
+  edits += 1;
   layout.update((current) => current.filter((placement) => placement.plantId !== plantId));
 }
 
