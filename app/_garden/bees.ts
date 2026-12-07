@@ -86,6 +86,13 @@ export function startle(flier: Flier, point: Point, now: number, s: AmbianceSett
   return true;
 }
 
+/** Fewer plants, fewer bees: none without plants, one below beeTwoFrom plants, two below beeThreeFrom, then three. */
+function beesFor(plants: number, s: AmbianceSettings) {
+  if (plants === 0) return 0;
+  if (plants >= s.beeThreeFrom) return 3;
+  return plants >= s.beeTwoFrom ? 2 : 1;
+}
+
 export class BeeSystem {
   private bees: Bee[] = [];
   private sources: Source[] = [];
@@ -226,7 +233,7 @@ export class BeeSystem {
 
   /** One frame; see LeafSystem.update for `energy`, `shade` and `running`. */
   update(now: number, dt: number, s: AmbianceSettings, energy: number, shade: number, running: boolean, windAt: (x: number) => WindSample) {
-    const wanted = s.beeCount + this.extra;
+    const wanted = Math.min(s.beeCount, beesFor(this.sources.length, s)) + this.extra;
     const staying = this.bees.filter((bee) => !bee.leaving).length;
     if (running && this.sources.length > 0) {
       if (this.nextBee === 0) this.nextBee = now + random(0.5, 2);
@@ -234,7 +241,7 @@ export class BeeSystem {
         this.spawn(s);
         this.nextBee = now + random(1.5, 4);
       }
-      // Fewer bees wanted (the slider went down): the extras head off.
+      // Fewer bees wanted (the slider went down, or plants were put away): the extras head off.
       let surplus = staying - wanted;
       for (const bee of this.bees) {
         if (surplus <= 0) break;
