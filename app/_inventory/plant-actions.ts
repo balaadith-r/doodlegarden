@@ -2,7 +2,7 @@
 
 import { inkBounds, isBigEnough, type Bounds } from "../_drawing/drawing";
 import { unpackStrokes } from "../_drawing/packed";
-import { lastDay, readState, storeGarden, writeState, type Placement, type SaveGardenResult } from "../_lib/player-state";
+import { lastDay, readState, storeGarden, undoState, writeState, type Placement, type SaveGardenResult } from "../_lib/player-state";
 import { supabaseAdmin, signedInPlayer } from "../_lib/supabase/server";
 import { isRarity, type Rarity } from "../_rarity/rarity";
 import { luckyPickFor, parseCounters, rollFor, type Counters, type LastRoll } from "../_rarity/roll";
@@ -61,15 +61,19 @@ export async function createPlant(input: { name: string; drawing: string }): Pro
   const plantId = crypto.randomUUID();
   const outcome = rollFor(plantId, { sincePity: state.since_pity, abysmals: state.abysmals });
   const times = [...plantTimes, now];
-  const saved = await writeState(state, { since_pity: outcome.counters.sincePity, abysmals: outcome.counters.abysmals, last_roll: outcome.lastRoll, plant_times: times });
-  if (!saved) return { ok: false, reason: "busy" };
+  const change = { since_pity: outcome.counters.sincePity, abysmals: outcome.counters.abysmals, last_roll: outcome.lastRoll, plant_times: times };
+  if (!(await writeState(state, change))) return { ok: false, reason: "busy" };
 
   const { data, error } = await supabaseAdmin()
     .from("plants")
     .insert({ id: plantId, owner: id, name, drawing, bounds: inkBounds(strokes), rarity: outcome.rarity })
     .select(PLANT_COLUMNS)
     .single<PlantRow>();
-  if (error || !data) return { ok: false, reason: "failed" };
+  if (error || !data) {
+    // No plant: the slot and the roll go back (TODO 88).
+    await undoState(state, change);
+    return { ok: false, reason: "failed" };
+  }
   return { ok: true, plant: data, luck: luckOf(outcome.counters, outcome.lastRoll, times, state.donation_times) };
 }
 
@@ -80,8 +84,8 @@ export async function spendLuckyPick(plantId: string): Promise<PlantResult> {
   const state = await readState(id);
   const outcome = luckyPickFor(plantId, state.last_roll ?? undefined);
   if (!outcome) return { ok: false, reason: "no-pick" };
-  const saved = await writeState(state, { since_pity: outcome.counters.sincePity, abysmals: outcome.counters.abysmals, last_roll: outcome.lastRoll });
-  if (!saved) return { ok: false, reason: "busy" };
+  const change = { since_pity: outcome.counters.sincePity, abysmals: outcome.counters.abysmals, last_roll: outcome.lastRoll };
+  if (!(await writeState(state, change))) return { ok: false, reason: "busy" };
   const { data, error } = await supabaseAdmin()
     .from("plants")
     .update({ rarity: outcome.rarity, lucky_rolls: outcome.luckyRolls })
@@ -89,7 +93,11 @@ export async function spendLuckyPick(plantId: string): Promise<PlantResult> {
     .eq("owner", id)
     .select(PLANT_COLUMNS)
     .single<PlantRow>();
-  if (error || !data) return { ok: false, reason: "failed" };
+  if (error || !data) {
+    // The plant kept its rarity: the pick isn't used up (TODO 88).
+    await undoState(state, change);
+    return { ok: false, reason: "failed" };
+  }
   return { ok: true, plant: data, luck: luckOf(outcome.counters, outcome.lastRoll, state.plant_times, state.donation_times) };
 }
 

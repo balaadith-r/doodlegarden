@@ -74,12 +74,30 @@ export async function updateProfile(change: { username?: string; signature?: str
   return { ok: true, profile: data as ProfileRow };
 }
 
-/** Saves the profile's three pinned slots. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Saves the profile's three pinned slots. Only the player's own live
+ * originals can be pinned (TODO 92): anything else (someone else's plant, a
+ * copy, a plant deleted since, a second slot with the same plant) is saved as
+ * an empty slot, the way the Me page already shows it, rather than refusing
+ * the other slots' change.
+ */
 export async function savePins(pinned: (string | null)[]): Promise<ActionResult> {
   const id = await signedInPlayer();
   if (!id) return { ok: false, reason: "signed-out" };
   if (!Array.isArray(pinned) || pinned.length !== PIN_SLOTS || !pinned.every(isValidPin)) return { ok: false, reason: "invalid" };
-  const { data, error } = await supabaseAdmin().from("profiles").update({ pinned }).eq("id", id).select(COLUMNS).single();
+  const admin = supabaseAdmin();
+  // Ids that can't be a plant aren't asked about (the database would refuse the whole question).
+  const ids = [...new Set(pinned.filter((pin): pin is string => pin !== null && UUID.test(pin)))];
+  const own = new Set<string>();
+  if (ids.length > 0) {
+    const { data: plants, error } = await admin.from("plants").select("id").eq("owner", id).is("deleted_at", null).in("id", ids);
+    if (error) return { ok: false, reason: "failed" };
+    for (const plant of plants) own.add(plant.id);
+  }
+  const kept = pinned.map((pin, slot) => (pin !== null && own.has(pin) && pinned.indexOf(pin) === slot ? pin : null));
+  const { data, error } = await admin.from("profiles").update({ pinned: kept }).eq("id", id).select(COLUMNS).single();
   if (error) return { ok: false, reason: "failed" };
   return { ok: true, profile: data as ProfileRow };
 }

@@ -48,6 +48,20 @@ export async function writeState(state: StateRow, change: Partial<StateRow>): Pr
   return data !== null;
 }
 
+/**
+ * Takes back a change writeState just saved, when what it paid for (a plant,
+ * a lucky pick, a listing) then failed to save, so the player doesn't lose a
+ * daily slot, a pity tick or their pick for nothing (TODO 88). Only if nobody
+ * saved the state since: a later roll or donation built on the change, so
+ * undoing it then would be wrong.
+ */
+export async function undoState(state: StateRow, change: Partial<StateRow>): Promise<boolean> {
+  // What writeState left: the change, one version on (an insert starts at 0, which is -1 + 1 too).
+  const written: StateRow = { ...state, ...change, version: state.version + 1 };
+  const before = Object.fromEntries(Object.keys(change).map((key) => [key, state[key as keyof StateRow]])) as Partial<StateRow>;
+  return writeState(written, before);
+}
+
 function isPlacement(value: unknown): value is Placement {
   if (typeof value !== "object" || value === null) return false;
   const { plantId, tile } = value as Placement;

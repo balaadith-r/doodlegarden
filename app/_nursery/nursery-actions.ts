@@ -3,7 +3,7 @@
 import { inkBounds } from "../_drawing/drawing";
 import { unpackStrokes } from "../_drawing/packed";
 import { isValidSignature } from "../_account/account-rules";
-import { lastDay, readState, writeState } from "../_lib/player-state";
+import { lastDay, readState, undoState, writeState } from "../_lib/player-state";
 import { supabaseAdmin, signedInPlayer } from "../_lib/supabase/server";
 import { COPY_COLUMNS, type CopyRow } from "./copies";
 import { isRarity, type Rarity } from "../_rarity/rarity";
@@ -43,14 +43,19 @@ export async function donatePlant(plantId: string): Promise<DonateResult> {
   const times = lastDay(state.donation_times, now);
   if (times.length >= DONATIONS_PER_DAY) return { ok: false, reason: "limit" };
   const donationTimes = [...times, now];
-  if (!(await writeState(state, { donation_times: donationTimes }))) return { ok: false, reason: "busy" };
+  const change = { donation_times: donationTimes };
+  if (!(await writeState(state, change))) return { ok: false, reason: "busy" };
 
   const { data: listing, error } = await admin
     .from("listings")
     .insert({ plant_id: plant.id, artist: id, name: plant.name, drawing: plant.drawing, bounds: plant.bounds, rarity: plant.rarity })
     .select("id")
     .single();
-  if (error || !listing) return { ok: false, reason: "failed" };
+  if (error || !listing) {
+    // Not donated: the day's donation goes back (TODO 88).
+    await undoState(state, change);
+    return { ok: false, reason: "failed" };
+  }
   return { ok: true, listingId: listing.id, donationTimes };
 }
 
