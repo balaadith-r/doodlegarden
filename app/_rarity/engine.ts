@@ -1,12 +1,12 @@
 import type { Bounds } from "../_drawing/drawing";
-import { addPlant, inventory, newId, plantFromRow, setRolledRarity, upsertPlant, type InventoryPlant } from "../_inventory/inventory";
+import { addPlant, forgetUnrolled, inventory, newId, plantFromRow, unrolledFromRow, unrolledPlants, upsertPlant, type InventoryPlant, type UnrolledPlant } from "../_inventory/inventory";
 import { INVENTORY_MAX } from "../_inventory/inventory-limit";
-import { createPlant as createPlantOnServer, spendLuckyPick as spendLuckyPickOnServer, type PlantResult, type PlayerLuck } from "../_inventory/plant-actions";
+import { createPlant as createPlantOnServer, rollPlant as rollPlantOnServer, type PlantResult, type PlayerLuck } from "../_inventory/plant-actions";
 import { limitLeft, limitLog, spendLimit } from "../_lib/daily-limits";
 import { playerId } from "../_lib/stores";
 import { luck } from "./luck";
 import { RARITIES, type Rarity } from "./rarity";
-import { luckyPickFor, ODDS, rollFor, type RarityOdds } from "./roll";
+import { luckyRollFor, ODDS, rollFor, type RarityOdds } from "./roll";
 
 export { ODDS, pickTier, type RarityOdds } from "./roll";
 
@@ -32,6 +32,10 @@ export type RarityRollResult = {
  * The one place plants and their rarity come from. Pure luck: the drawing
  * never changes the odds (roll.ts has the roll, pity and lucky picks).
  *
+ * Create only makes the plant; it's rolled at its reveal's SPIN, with or
+ * without a lucky pick, chosen first (TODO 102). Until then it waits in
+ * unrolledPlants, and joins the inventory once rolled.
+ *
  * - A signed-in player's plant is made and rolled on the server
  *   (plant-actions.ts), from counters only the server can change, so nobody
  *   can choose their own rarity.
@@ -41,42 +45,57 @@ export type RarityRollResult = {
 export const rarityEngine = {
   odds: ODDS as RarityOdds,
 
-  /** Makes a plant from a drawing (Create): rolls it, saves it, counts it for the daily limit. */
-  async create(input: NewPlant): Promise<InventoryPlant> {
+  /** Makes a plant from a drawing (Create): saves it, not rolled yet, and counts it for the daily limit. */
+  async create(input: NewPlant): Promise<UnrolledPlant> {
     // Not before the account and its plants are known: until then nothing can
     // be stored, and the plant would be handed back without being kept (TODO 86).
     if (!inventory.isLoaded()) throw new Error("loading");
     // At the cap of originals, no more (the server refuses too, for players).
-    if (inventory.get().filter((plant) => plant.artist === null).length >= INVENTORY_MAX) throw new Error("full");
+    const originals = inventory.get().filter((plant) => plant.artist === null).length + unrolledPlants.get().length;
+    if (originals >= INVENTORY_MAX) throw new Error("full");
     const id = playerId();
-    if (id) return applied(id, await createPlantOnServer({ name: input.name, drawing: input.drawing }));
+    if (id) {
+      const result = await createPlantOnServer({ name: input.name, drawing: input.drawing });
+      if (playerId() !== id) throw new Error("signed-out");
+      if (!result.ok) throw new Error(result.reason);
+      applyPlayerLuck(result.luck);
+      const plant = unrolledFromRow(result.plant);
+      unrolledPlants.update((current) => [...current, plant]);
+      return plant;
+    }
     if (limitLeft("plants").left <= 0) throw new Error("limit");
-    const plantId = newId();
-    // Only the counters: the whole luck would carry the last roll along inside this one (TODO 89).
-    const { sincePity, abysmals } = luck.get();
-    const outcome = rollFor(plantId, { sincePity, abysmals });
+    const plant: UnrolledPlant = { id: newId(), name: input.name, drawing: input.drawing, bounds: input.bounds, createdAt: Date.now() };
     // The plant first: if this browser can't keep it, it throws and nothing
     // is spent, so Create says "Couldn't save" and the drawing stays (TODO 32).
-    const plant = addPlant({ id: plantId, ...input, rarity: outcome.rarity });
-    luck.set({ ...outcome.counters, lastRoll: outcome.lastRoll });
+    const before = unrolledPlants.get();
+    if (!unrolledPlants.update((current) => [...current, plant])) {
+      unrolledPlants.set(before);
+      throw new Error("not-saved");
+    }
     spendLimit("plants");
     return plant;
   },
 
   /**
-   * Spends a lucky pick on the plant just created (before its reveal): its
-   * roll becomes the first of three, and the plant keeps the best.
+   * Rolls a plant made at Create (its reveal's SPIN), with a lucky pick if
+   * `usePick`: three rolls, and the plant keeps the best.
    */
-  async spendLuckyPick(plantId: string): Promise<RarityRollResult> {
+  async roll(plantId: string, usePick: boolean): Promise<RarityRollResult> {
     const id = playerId();
     if (id) {
-      const plant = applied(id, await spendLuckyPickOnServer(plantId));
+      const plant = applied(id, await rollPlantOnServer(plantId, usePick));
       return { rarity: plant.rarity, luckyRolls: plant.luckyRolls };
     }
-    const outcome = luckyPickFor(plantId, luck.get().lastRoll);
-    if (!outcome?.luckyRolls) throw new Error("No lucky pick to use on this plant.");
+    const waiting = unrolledPlants.get().find((plant) => plant.id === plantId);
+    if (!waiting) throw new Error("invalid");
+    // Only the counters: the whole luck would carry the last roll along inside this one (TODO 89).
+    const { sincePity, abysmals } = luck.get();
+    const outcome = usePick ? luckyRollFor(plantId, { sincePity, abysmals }) : rollFor(plantId, { sincePity, abysmals });
+    if (!outcome) throw new Error("no-pick");
+    // The plant first: if this browser can't keep it, it throws and nothing is spent.
+    addPlant({ ...waiting, rarity: outcome.rarity, ...(outcome.luckyRolls ? { luckyRolls: outcome.luckyRolls } : {}) });
+    forgetUnrolled(plantId);
     luck.set({ ...outcome.counters, lastRoll: outcome.lastRoll });
-    setRolledRarity(plantId, outcome.rarity, outcome.luckyRolls);
     return { rarity: outcome.rarity, luckyRolls: outcome.luckyRolls, ...(outcome.pity ? { pity: true } : {}) };
   },
 };
@@ -88,7 +107,7 @@ export function applyPlayerLuck({ plantTimes, donationTimes, ...counters }: Play
 }
 
 /**
- * Takes in the server's answer: the plant (new or changed) and the luck after
+ * Takes in the server's answer to a roll: the plant, now rolled, and the luck after
  * it. Only if the player who asked is still the one signed in: otherwise it
  * would land in the guest's (or another player's) game (TODO 86). Theirs is
  * saved on the server, and shows when they sign back in.
@@ -99,6 +118,7 @@ function applied(askedBy: string, result: PlantResult): InventoryPlant {
   applyPlayerLuck(result.luck);
   const plant = plantFromRow(result.plant);
   upsertPlant(plant);
+  forgetUnrolled(plant.id);
   return plant;
 }
 

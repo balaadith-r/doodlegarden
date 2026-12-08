@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   cameraTransform,
   clamp,
@@ -17,6 +17,7 @@ import {
   type Size,
 } from "./camera";
 import { inventoryArt, useInventory, type InventoryPlant } from "../_inventory/inventory";
+import { ANCHOR, BOX, DRAWING_TO_WORLD } from "../_drawing/drawing";
 import { InventoryView } from "../_inventory/inventory-view";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { dataOwner } from "../_lib/stores";
@@ -123,11 +124,16 @@ function PlantSprite({ item, dimmed }: { item: GardenItem; dimmed: boolean }) {
  * at full size, so they keep the same size next to the plants on any screen,
  * with a readable minimum (see .garden-tags).
  */
-function PlantTags({ item, plant }: { item: GardenItem; plant: InventoryPlant }) {
+/** How far a plant's art reaches below the tile centre it stands on (its anchor). */
+const ART_BELOW_ANCHOR = (BOX.height - ANCHOR.y) * DRAWING_TO_WORLD;
+
+/** Under a selected plant: its edit buttons (in edit mode), then its name and owner. */
+function PlantTags({ item, plant, children }: { item: GardenItem; plant: InventoryPlant; children?: ReactNode }) {
   const origin = spriteOrigin(item);
   return (
     // Stacked over every plant and leaf, which stack by depth (depthOrder).
     <div className="garden-tags" style={{ left: origin.x + item.art.width / 2, top: origin.y + item.art.height, zIndex: OVER_GARDEN }}>
+      {children}
       <span className={`garden-tag rarity-mark rarity-${plant.rarity}`}>“{plant.name}”</span>
       <span className="garden-tag garden-tag-owner">{plant.artist ?? "Original"}</span>
     </div>
@@ -138,13 +144,13 @@ function PlantTags({ item, plant }: { item: GardenItem; plant: InventoryPlant })
  * `focusId` is the selected plant; every other plant fades back.
  * While a plant from "Use" waits for a tile, they all do.
  */
-const PlantLayer = memo(function PlantLayer({ items, focusId, placing }: { items: GardenItem[]; focusId: string | null; placing: boolean }) {
+const PlantLayer = memo(function PlantLayer({ items, focusId, dimAll }: { items: GardenItem[]; focusId: string | null; dimAll: boolean }) {
   const sorted = useMemo(() => [...items].sort(drawOrder), [items]);
 
   return (
     <div className="garden-plants">
       {sorted.map((item) => (
-        <PlantSprite dimmed={placing || (focusId !== null && item.id !== focusId)} item={item} key={item.id} />
+        <PlantSprite dimmed={dimAll || (focusId !== null && item.id !== focusId)} item={item} key={item.id} />
       ))}
     </div>
   );
@@ -520,34 +526,38 @@ export function GardenCanvas({ visit }: { visit?: VisitedGarden } = {}) {
             while nothing is selected. */}
         <GridLayer highlight={isEditing ? (activeTile ?? hoverTile) : null} showLines={isEditing} />
         <FenceLayer />
-        <PlantLayer focusId={selectedItem?.id ?? null} items={items} placing={placingPlant !== null} />
+        <PlantLayer focusId={selectedItem?.id ?? null} items={items} dimAll={placingPlant !== null || (isEditing && activeTile !== null && selectedItem === null)} />
         {/* Leaves and bees: filled and emptied by the ambiance loop (leaves.ts,
             bees.ts), never by React. They stack in among the plants by depth
             (depthOrder). */}
         <div aria-hidden className="garden-ambiance" ref={ambianceLayerRef} />
-        {selectedItem && selectedPlant ? <PlantTags item={selectedItem} plant={selectedPlant} /> : null}
-      </div>
-      {/* The space under a selected plant is kept free for things shown with it
-          later, so its options sit with the other controls. */}
-      <div aria-label="Garden controls" className="garden-controls" onPointerDown={stopPropagation} role="group">
-        {isEditing && activeTile ? (
-          <div aria-label={selectedItem ? `Options for “${selectedItem.art.alt}”` : "Options for this tile"} className="garden-controls-row" role="group">
-            {selectedItem ? (
-              <>
+        {/* In edit mode a selected tile's buttons sit on it (TODO 98): Stash and
+            Replace under the plant, above its name; Add plant in the middle of an empty tile. */}
+        {selectedItem && selectedPlant ? (
+          <PlantTags item={selectedItem} plant={selectedPlant}>
+            {isEditing ? (
+              <div aria-label={`Options for “${selectedItem.art.alt}”`} className="garden-tile-actions" onPointerDown={stopPropagation} role="group">
                 <button className="garden-control" onClick={stashSelected} type="button">
                   Stash
                 </button>
                 <button className="garden-control" onClick={() => setPickerTile(selectedItem.tile)} type="button">
                   Replace
                 </button>
-              </>
-            ) : (
+              </div>
+            ) : null}
+          </PlantTags>
+        ) : isEditing && activeTile ? (
+          // Where Stash and Replace would be: under a plant's art standing on this tile.
+          <div className="garden-tags" style={{ left: tileCenter(activeTile).x, top: tileCenter(activeTile).y + ART_BELOW_ANCHOR, zIndex: OVER_GARDEN }}>
+            <div aria-label="Options for this tile" className="garden-tile-actions" onPointerDown={stopPropagation} role="group">
               <button className="garden-control" onClick={() => setPickerTile(activeTile)} type="button">
                 Add plant
               </button>
-            )}
+            </div>
           </div>
         ) : null}
+      </div>
+      <div aria-label="Garden controls" className="garden-controls" onPointerDown={stopPropagation} role="group">
         <div className="garden-controls-row">
           {/* A pencil starts editing. While editing it says Done, or Cancel while
               a plant from Use waits for a tile (backing out without planting). */}

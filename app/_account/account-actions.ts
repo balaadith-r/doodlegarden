@@ -92,7 +92,7 @@ export async function savePins(pinned: (string | null)[]): Promise<ActionResult>
   const ids = [...new Set(pinned.filter((pin): pin is string => pin !== null && UUID.test(pin)))];
   const own = new Set<string>();
   if (ids.length > 0) {
-    const { data: plants, error } = await admin.from("plants").select("id").eq("owner", id).is("deleted_at", null).in("id", ids);
+    const { data: plants, error } = await admin.from("plants").select("id").eq("owner", id).is("deleted_at", null).not("rarity", "is", null).in("id", ids);
     if (error) return { ok: false, reason: "failed" };
     for (const plant of plants) own.add(plant.id);
   }

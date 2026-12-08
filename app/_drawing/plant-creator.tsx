@@ -186,8 +186,8 @@ export function PlantCreator() {
     setName("");
   }
 
-  // The rarity is decided here, once, and saved with the plant. The page then
-  // moves on to the reveal, which only shows what was rolled.
+  // The plant is saved here, not rolled yet. The page then moves on to the
+  // reveal, whose SPIN rolls it (TODO 102).
   async function create(event: React.FormEvent) {
     event.preventDefault();
     if (!canCreate || !inventory.isLoaded()) return;

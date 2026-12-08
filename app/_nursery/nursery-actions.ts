@@ -28,7 +28,7 @@ export async function donatePlant(plantId: string): Promise<DonateResult> {
   const admin = supabaseAdmin();
   const [{ data: profile }, { data: plant }] = await Promise.all([
     admin.from("profiles").select("id").eq("id", id).maybeSingle(),
-    admin.from("plants").select("id, name, drawing, bounds, rarity").eq("id", plantId).eq("owner", id).is("deleted_at", null).maybeSingle(),
+    admin.from("plants").select("id, name, drawing, bounds, rarity").eq("id", plantId).eq("owner", id).is("deleted_at", null).not("rarity", "is", null).maybeSingle(),
   ]);
   // Listings show their artist's name and signature, so donating needs a profile.
   if (!profile) return { ok: false, reason: "no-profile" };

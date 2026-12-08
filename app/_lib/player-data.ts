@@ -1,5 +1,5 @@
 import { parsePlacements, showPlayerGarden } from "../_garden/layout";
-import { inventory, plantFromCopy, plantFromRow, type InventoryPlant } from "../_inventory/inventory";
+import { inventory, plantFromCopy, plantFromRow, unrolledFromRow, unrolledPlants, type InventoryPlant } from "../_inventory/inventory";
 import type { PlantRow } from "../_inventory/plant-actions";
 import { COPY_COLUMNS, type CopyRow } from "../_nursery/copies";
 import { donatedPlants } from "../_nursery/nursery";
@@ -82,7 +82,10 @@ type PlayerData = NonNullable<Awaited<ReturnType<typeof fetchPlayerData>>>;
 
 function show(id: string, { plants, copies, state: row, donated }: PlayerData) {
   // Originals and Nursery copies together, oldest first, as the inventory lists them.
-  const originals = (plants as PlantRow[]).map(plantFromRow);
+  // Plants not rolled yet wait for their reveal, outside the inventory (TODO 102).
+  const rows = plants as PlantRow[];
+  const originals = rows.filter((row) => row.rarity !== null).map(plantFromRow);
+  unrolledPlants.setPlayer(id, rows.filter((row) => row.rarity === null).map(unrolledFromRow));
   const copied = (copies as unknown as CopyRow[]).map(plantFromCopy).filter((plant): plant is InventoryPlant => plant !== null);
   const owned = [...originals, ...copied].sort((a, b) => a.createdAt - b.createdAt);
   inventory.setPlayer(id, owned);

@@ -93,7 +93,7 @@ export async function storeGarden(id: string, placements: unknown): Promise<Save
   if (ids.length > 0) {
     // Originals and Nursery copies can both be planted.
     const [plants, copies] = await Promise.all([
-      supabaseAdmin().from("plants").select("id").eq("owner", id).is("deleted_at", null).in("id", ids),
+      supabaseAdmin().from("plants").select("id").eq("owner", id).is("deleted_at", null).not("rarity", "is", null).in("id", ids),
       supabaseAdmin().from("copies").select("id").eq("owner", id).is("deleted_at", null).in("id", ids),
     ]);
     // Couldn't check: save nothing, rather than drop plants that may well be there.

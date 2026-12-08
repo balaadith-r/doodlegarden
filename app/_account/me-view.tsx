@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { hasInk } from "../_drawing/drawing";
+import { LoadingNote } from "../_components/loading-note";
 import { HomeButton } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
 import { PinnedCard } from "../_inventory/plant-card";
@@ -46,7 +47,12 @@ export function MeView() {
   const state = useAccountState();
 
   // The account is only known once the page has asked; show nothing rather than flash the wrong screen.
-  if (state.status === "loading") return <div className="me-page" />;
+  if (state.status === "loading")
+    return (
+      <div className="me-page">
+        <LoadingNote text="Loading your profile..." />
+      </div>
+    );
   if (state.status === "ready") return <Profile account={state.account} />;
   // Signed in with Google but no profile yet. Back signs out, to Sign up / Login.
   if (state.status === "new") return <FillDetails onBack={() => void signOut()} />;

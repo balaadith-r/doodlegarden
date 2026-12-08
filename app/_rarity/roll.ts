@@ -47,9 +47,9 @@ export type Counters = {
 };
 
 /**
- * The latest roll, until it's revealed: which plant, its tier, and the
- * counters from just before it. A lucky pick re-rolls from there, and the
- * reveal shows the counters from before (so nothing gives the result away).
+ * The latest roll: which plant, its tier, and the counters from just before
+ * it, so the reveal can show those until the pointer lands (nothing gives the
+ * result away early).
  */
 export type LastRoll = { plantId: string; rarity: Rarity; before: Counters; lucky: boolean };
 
@@ -91,17 +91,18 @@ export function rollFor(plantId: string, before: Counters): RollOutcome {
 }
 
 /**
- * A lucky pick on the latest plant (before its reveal): its roll becomes the
- * first of three, and it keeps the best. Null if there's no pick to use on it.
+ * A new plant's roll with a lucky pick: three rolls, and it keeps the best.
+ * Chosen before rolling (TODO 102), so it can't be saved for bad rolls. Null
+ * if there's no pick to use.
  */
-export function luckyPickFor(plantId: string, last: LastRoll | undefined): RollOutcome | null {
-  if (!last || last.plantId !== plantId || last.lucky || last.before.abysmals < ABYSMALS_PER_PICK) return null;
-  const rolls = [last.rarity, pickTier(ODDS), pickTier(ODDS)];
+export function luckyRollFor(plantId: string, before: Counters): RollOutcome | null {
+  if (before.abysmals < ABYSMALS_PER_PICK) return null;
+  const rolls = [pickTier(ODDS), pickTier(ODDS), pickTier(ODDS)];
   let rarity = best(rolls);
-  // Pity still guarantees the best pointer (the first roll already had it).
-  const pity = last.before.sincePity >= PITY_AT - 1 && !isPity(rarity);
+  // Pity still guarantees the best pointer.
+  const pity = before.sincePity >= PITY_AT - 1 && !isPity(rarity);
   if (pity) rolls[rolls.indexOf(rarity)] = rarity = pickTier(ODDS, PITY_TIERS);
-  return { rarity, pity, counters: countersAfter(last.before, rarity, true), lastRoll: { ...last, rarity, lucky: true }, luckyRolls: rolls };
+  return { rarity, pity, counters: countersAfter(before, rarity, true), lastRoll: { plantId, rarity, before, lucky: true }, luckyRolls: rolls };
 }
 
 /** Reads stored counters, keeping them in range. */

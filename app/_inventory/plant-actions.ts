@@ -5,13 +5,16 @@ import { unpackStrokes } from "../_drawing/packed";
 import { hasRoom, lastDay, readState, storeGarden, undoState, writeState, type Placement, type SaveGardenResult } from "../_lib/player-state";
 import { supabaseAdmin, signedInPlayer } from "../_lib/supabase/server";
 import { isRarity, type Rarity } from "../_rarity/rarity";
-import { luckyPickFor, parseCounters, rollFor, type Counters, type LastRoll } from "../_rarity/roll";
+import { luckyRollFor, parseCounters, rollFor, type Counters, type LastRoll } from "../_rarity/roll";
 
 /**
  * A signed-in player's plants, luck, daily limit and garden, on the server.
  * Who's asking comes from the session cookie, never from anything sent. The
  * roll happens here, from counters only the server can change, so nobody can
  * choose a rarity; drawings are checked, and their framing worked out here.
+ * A plant is rolled at its reveal's SPIN, not at Create (TODO 102): until
+ * then there's no rarity anywhere to peek at, so a lucky pick can't be kept
+ * for bad rolls.
  * Guests never come here: their game stays in their browser and never
  * carries over (TODO 75).
  */
@@ -27,7 +30,8 @@ export type PlantRow = {
   name: string;
   drawing: string;
   bounds: Bounds;
-  rarity: Rarity;
+  /** Null until it's rolled at its reveal (rollPlant). */
+  rarity: Rarity | null;
   lucky_rolls: Rarity[] | null;
   created_at: string;
 };
@@ -43,7 +47,7 @@ function luckOf(counters: Counters, lastRoll: LastRoll | null, plantTimes: numbe
   return { ...counters, ...(lastRoll ? { lastRoll } : {}), plantTimes, donationTimes };
 }
 
-/** Makes a plant: checks the drawing and the daily limit, rolls its rarity, saves both. */
+/** Makes a plant: checks the drawing and the daily limit, and saves it, not rolled yet. */
 export async function createPlant(input: { name: string; drawing: string }): Promise<PlantResult> {
   const id = await signedInPlayer();
   if (!id) return { ok: false, reason: "signed-out" };
@@ -59,43 +63,53 @@ export async function createPlant(input: { name: string; drawing: string }): Pro
   if (plantTimes.length >= PLANTS_PER_DAY) return { ok: false, reason: "limit" };
   if (!(await hasRoom(id))) return { ok: false, reason: "full" };
 
-  const plantId = crypto.randomUUID();
-  const outcome = rollFor(plantId, { sincePity: state.since_pity, abysmals: state.abysmals });
   const times = [...plantTimes, now];
-  const change = { since_pity: outcome.counters.sincePity, abysmals: outcome.counters.abysmals, last_roll: outcome.lastRoll, plant_times: times };
+  const change = { plant_times: times };
   if (!(await writeState(state, change))) return { ok: false, reason: "busy" };
 
   const { data, error } = await supabaseAdmin()
     .from("plants")
-    .insert({ id: plantId, owner: id, name, drawing, bounds: inkBounds(strokes), rarity: outcome.rarity })
+    .insert({ id: crypto.randomUUID(), owner: id, name, drawing, bounds: inkBounds(strokes) })
     .select(PLANT_COLUMNS)
     .single<PlantRow>();
   if (error || !data) {
-    // No plant: the slot and the roll go back (TODO 88).
+    // No plant: the slot goes back (TODO 88).
     await undoState(state, change);
     return { ok: false, reason: "failed" };
   }
-  return { ok: true, plant: data, luck: luckOf(outcome.counters, outcome.lastRoll, times, state.donation_times) };
+  return { ok: true, plant: data, luck: luckOf({ sincePity: state.since_pity, abysmals: state.abysmals }, state.last_roll, times, state.donation_times) };
 }
 
-/** Spends a lucky pick on the plant just created (before its reveal): best of three. */
-export async function spendLuckyPick(plantId: string): Promise<PlantResult> {
+/**
+ * Rolls a plant made at Create, at its reveal's SPIN: once (only a plant
+ * with no rarity yet), with a lucky pick if `usePick` (best of three).
+ */
+export async function rollPlant(plantId: string, usePick: boolean): Promise<PlantResult> {
   const id = await signedInPlayer();
   if (!id) return { ok: false, reason: "signed-out" };
+  if (typeof plantId !== "string") return { ok: false, reason: "invalid" };
+  const admin = supabaseAdmin();
+  const { data: plant, error: findError } = await admin.from("plants").select("id").eq("id", plantId).eq("owner", id).is("deleted_at", null).is("rarity", null).maybeSingle();
+  if (findError) return { ok: false, reason: "failed" };
+  if (!plant) return { ok: false, reason: "invalid" };
+
   const state = await readState(id);
-  const outcome = luckyPickFor(plantId, state.last_roll ?? undefined);
+  const before = { sincePity: state.since_pity, abysmals: state.abysmals };
+  const outcome = usePick === true ? luckyRollFor(plantId, before) : rollFor(plantId, before);
   if (!outcome) return { ok: false, reason: "no-pick" };
   const change = { since_pity: outcome.counters.sincePity, abysmals: outcome.counters.abysmals, last_roll: outcome.lastRoll };
   if (!(await writeState(state, change))) return { ok: false, reason: "busy" };
-  const { data, error } = await supabaseAdmin()
+  // Still unrolled: two rolls at once can't both land.
+  const { data, error } = await admin
     .from("plants")
-    .update({ rarity: outcome.rarity, lucky_rolls: outcome.luckyRolls })
+    .update({ rarity: outcome.rarity, lucky_rolls: outcome.luckyRolls ?? null })
     .eq("id", plantId)
     .eq("owner", id)
+    .is("rarity", null)
     .select(PLANT_COLUMNS)
-    .single<PlantRow>();
+    .maybeSingle<PlantRow>();
   if (error || !data) {
-    // The plant kept its rarity: the pick isn't used up (TODO 88).
+    // Not rolled: the pity tick and the pick go back (TODO 88).
     await undoState(state, change);
     return { ok: false, reason: "failed" };
   }

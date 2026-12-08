@@ -80,6 +80,26 @@ export function readDrawing(entry: { drawing?: unknown; svg?: unknown }): string
 
 export const inventory = createPlayerStore(createStoredJson<InventoryPlant[]>("garden:inventory", [], parsePlants), []);
 
+/**
+ * A plant made at Create, waiting for its reveal's SPIN to roll its rarity
+ * (TODO 102). It joins the inventory only once rolled, so it's never shown
+ * anywhere before then.
+ */
+export type UnrolledPlant = Pick<InventoryPlant, "id" | "name" | "drawing" | "bounds" | "createdAt">;
+
+const unrolledFields = ({ id, name, drawing, bounds, createdAt }: UnrolledPlant): UnrolledPlant => ({ id, name, drawing, bounds, createdAt });
+
+export const unrolledPlants = createPlayerStore(createStoredJson<UnrolledPlant[]>("garden:unrolled", [], (stored) => parsePlants(stored).map(unrolledFields)), []);
+
+export function unrolledFromRow(row: PlantRow): UnrolledPlant {
+  return unrolledFields(plantFromRow(row));
+}
+
+/** Takes a plant out of the waiting list once it's rolled (and in the inventory). */
+export function forgetUnrolled(plantId: string) {
+  unrolledPlants.update((current) => current.filter((plant) => plant.id !== plantId));
+}
+
 /** A plant as the server sends it. */
 export function plantFromRow(row: PlantRow): InventoryPlant {
   return {
@@ -125,8 +145,8 @@ export function newId() {
   return typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 }
 
-export function addPlant(plant: Pick<InventoryPlant, "id" | "name" | "drawing" | "bounds" | "rarity">): InventoryPlant {
-  const created: InventoryPlant = { ...plant, artist: null, createdAt: Date.now() };
+export function addPlant(plant: Pick<InventoryPlant, "id" | "name" | "drawing" | "bounds" | "rarity" | "luckyRolls" | "createdAt">): InventoryPlant {
+  const created: InventoryPlant = { ...plant, artist: null };
   const before = inventory.get();
   if (!inventory.update((current) => [...current, created])) {
     // A guest's browser couldn't keep it (storage full or blocked): it would
@@ -138,23 +158,19 @@ export function addPlant(plant: Pick<InventoryPlant, "id" | "name" | "drawing" |
 }
 
 /**
- * A lucky pick used on a guest's new plant's reveal: its rarity becomes the
- * best of the three rolls (engine.ts calls it).
- */
-export function setRolledRarity(plantId: string, rarity: Rarity, luckyRolls: Rarity[]) {
-  inventory.update((current) => current.map((plant) => (plant.id === plantId ? { ...plant, rarity, luckyRolls } : plant)));
-}
-
-/**
  * ADMIN ONLY: saves the rarity the wheel just landed on onto the plant being
  * revealed. Does nothing at all unless admin tools are on (development build
  * plus the .env.local flag, see app/_admin/admin.ts), so players can never
- * change a plant's rarity. Rarities are always rolled at Create otherwise.
+ * change a plant's rarity. Rarities are always rolled at SPIN otherwise. A
+ * plant not rolled yet joins the inventory with it, skipping the real roll.
  */
-export function applyAdminRarity(plantId: string, rarity: Rarity) {
+export function applyAdminRarity(plant: UnrolledPlant, rarity: Rarity) {
   if (!ADMIN_TOOLS || !isRarity(rarity)) return;
-  inventory.update((current) => current.map((plant) => (plant.id === plantId && plant.rarity !== rarity ? { ...plant, rarity } : plant)));
-  if (inventory.isPlayer()) void adminSetRarity(plantId, rarity);
+  if (unrolledPlants.get().some((entry) => entry.id === plant.id)) {
+    upsertPlant({ ...unrolledFields(plant), rarity, artist: null });
+    forgetUnrolled(plant.id);
+  } else inventory.update((current) => current.map((entry) => (entry.id === plant.id && entry.rarity !== rarity ? { ...entry, rarity } : entry)));
+  if (inventory.isPlayer()) void adminSetRarity(plant.id, rarity);
 }
 
 /** Deletes a plant for good, clearing every tile it stands on. */

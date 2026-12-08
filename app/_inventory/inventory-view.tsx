@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pinSlot, PIN_SLOTS, setPinned, useAccount, useAccountKnown } from "../_account/account";
 import { pendingPlant } from "../_garden/layout";
+import { LoadingNote } from "../_components/loading-note";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
-import { useHydrated } from "../_lib/stores";
 import { DonationLimitError, donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
 import { noticeConfetti } from "../_nursery/nursery-notice";
 import { ArtistButton, edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "./card-grid";
-import { deletePlant, useInventory, type InventoryPlant } from "./inventory";
+import { deletePlant, inventory, useInventory, type InventoryPlant } from "./inventory";
 import { OwnedCard, PlantCard } from "./plant-card";
 import { rarityRank } from "../_rarity/rarity";
 
@@ -77,7 +77,8 @@ type InventoryViewProps =
 
 export function InventoryView(props: InventoryViewProps) {
   const router = useRouter();
-  const hydrated = useHydrated();
+  // Nothing is said (no empty message, count or filter) until the plants are in (TODO 101).
+  const loaded = inventory.useLoaded();
   const allPlants = useInventory();
   const donated = useDonatedPlantIds();
   const areaRef = useRef<HTMLDivElement>(null);
@@ -124,8 +125,8 @@ export function InventoryView(props: InventoryViewProps) {
   const visible = sorted.slice(currentPage * perPage, (currentPage + 1) * perPage);
   const selected = selection && visible.some((plant) => plant.id === selection.id) ? selection : null;
   // No plants at all, versus plants that the filter hides.
-  const isEmpty = hydrated && plants.length === 0;
-  const noMatches = hydrated && !isEmpty && sorted.length === 0;
+  const isEmpty = loaded && plants.length === 0;
+  const noMatches = loaded && !isEmpty && sorted.length === 0;
 
   const onCancel = props.mode === "pick" ? props.onCancel : null;
 
@@ -265,15 +266,15 @@ export function InventoryView(props: InventoryViewProps) {
         <FilterMenu
           button={<FilterFace changed={shownSort !== "latest" || shownFilter !== "all"} />}
           buttonClassName="inventory-filter-button icon-filter-button"
-          disabled={!hydrated || isEmpty}
+          disabled={!loaded || isEmpty}
           groups={menuGroups}
           label={originalsOnly ? `Sort: ${sortLabel}` : `Sort and filter: ${sortLabel}, ${filterLabel}`}
           onOpenChange={onMenuOpenChange}
           open={menuOpen}
         />
         <SearchBox
-          count={hydrated && !isEmpty ? sorted.length : undefined}
-          disabled={!hydrated || isEmpty}
+          count={loaded && !isEmpty ? sorted.length : undefined}
+          disabled={!loaded || isEmpty}
           label={originalsOnly ? "Search your plants" : "Search plants and artists"}
           onChange={setSearchText}
           onSubmit={() => runSearch(searchText)}
@@ -301,7 +302,7 @@ export function InventoryView(props: InventoryViewProps) {
       </div>
 
       <div className="inventory-area" ref={areaRef} {...swipe}>
-        {hydrated && !isEmpty ? (
+        {loaded && !isEmpty ? (
           <ul className="inventory-grid" style={gridStyle(grid)}>
             {visible.map((plant) => {
               const isSelected = selected?.id === plant.id;
@@ -396,6 +397,7 @@ export function InventoryView(props: InventoryViewProps) {
 
       <Pager label="Inventory pages" onPage={goToPage} page={currentPage} pageCount={pageCount} />
 
+      {loaded ? null : <LoadingNote text="Loading your plants..." />}
       {isEmpty ? (
         <div className="inventory-empty">
           <p>{originalsOnly ? "No plants of your own yet" : "Nothing here"}</p>
