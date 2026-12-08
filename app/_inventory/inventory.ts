@@ -6,6 +6,7 @@ import { putBackInGarden, removeFromGarden } from "../_garden/layout";
 import { createPlayerStore, createStoredJson, playerId } from "../_lib/stores";
 import type { CopyRow } from "../_nursery/copies";
 import { adminSetRarity, deletePlant as deletePlantOnServer, type PlantRow } from "./plant-actions";
+import { INVENTORY_MAX } from "./inventory-limit";
 import { isRarity, type Rarity } from "../_rarity/rarity";
 
 /**
@@ -190,14 +191,19 @@ export function svgDataUrl(svg: string) {
 // and sprites show it, and however often the saved list is re-read.
 const rendered = new Map<string, { url: string; perches: { x: number; y: number }[] }>();
 const arts = new WeakMap<InventoryPlant, PlantArt>();
+// The most kept: a full inventory plus some Nursery pages. Past it the least recently used go, so browsing the Nursery can't fill the phone's memory.
+const RENDERED_MAX = INVENTORY_MAX + 100;
 
 function render(drawing: string) {
   let result = rendered.get(drawing);
-  if (!result) {
+  if (result) rendered.delete(drawing);
+  else {
     const svg = drawingSvg(drawing);
     result = { url: svgDataUrl(svg), perches: perchPoints(svg).map(({ x, y }) => ({ x: x / BOX.width, y: y / BOX.height })) };
-    rendered.set(drawing, result);
+    if (rendered.size >= RENDERED_MAX) rendered.delete(rendered.keys().next().value!);
   }
+  // Last in the map = most recently used (a Map keeps insertion order).
+  rendered.set(drawing, result);
   return result;
 }
 

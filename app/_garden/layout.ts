@@ -78,16 +78,30 @@ function send(placements: Placement[], leaving: boolean): Promise<SaveResult> {
     .then((response) => response.json() as Promise<SaveResult>);
 }
 
+/** Saves on their way, and whether two were at once (so they may land in either order). */
+let sending = 0;
+let overlapped = false;
+
 async function save(leaving = false) {
   saveTimer = undefined;
   if (!canSave()) return;
   const sent = layout.get();
   const editsSent = edits;
+  // A save sent as the page closes goes at once (waiting, it might never go), even past one still on its way.
+  overlapped = sending > 0;
+  sending += 1;
   const result = await send(sent, leaving).catch(() => null);
+  sending -= 1;
   if (!canSave()) return;
   if (result?.ok) {
     failedSaves = 0;
-    forgetLeaving();
+    // The older one may have landed last and overwritten the newer: send the latest once more.
+    if (overlapped && sending === 0) {
+      overlapped = false;
+      scheduleSave(0);
+      return;
+    }
+    if (sending === 0) forgetLeaving();
     // The server dropped plants that are gone (deleted elsewhere): drop them here too (TODO 84).
     // Not if it changed again meanwhile: that change has its own save on the way.
     if (editsSent === edits && result.garden.length !== sent.length) layout.set(result.garden);
