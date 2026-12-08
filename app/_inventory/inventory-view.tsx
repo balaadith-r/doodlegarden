@@ -10,7 +10,7 @@ import { LoadingNote } from "../_components/loading-note";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { DonationLimitError, donatePlant, nurseryNotice, useDonatedPlantIds } from "../_nursery/nursery";
 import { noticeConfetti } from "../_nursery/nursery-notice";
-import { ArtistButton, edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "./card-grid";
+import { ArtistButton, edgeStyle, FilterFace, FilterMenu, gridStyle, VisitBackButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "./card-grid";
 import { deletePlant, inventory, useInventory, type InventoryPlant } from "./inventory";
 import { OwnedCard, PlantCard } from "./plant-card";
 import { rarityRank } from "../_rarity/rarity";
@@ -280,7 +280,7 @@ export function InventoryView(props: InventoryViewProps) {
           onSubmit={() => runSearch(searchText)}
           value={searchText}
         />
-        {/* The way out: home to the garden on the Inventory page; over the
+        {/* The way out: back to a garden you're visiting (home is the nav logo); over the
             garden, an arrow back that just closes the picker; choosing a
             plant to donate, Cancel back to the Nursery; choosing one to pin,
             Cancel back to the profile. */}
@@ -297,7 +297,7 @@ export function InventoryView(props: InventoryViewProps) {
             CANCEL
           </Link>
         ) : (
-          <HomeButton />
+          <VisitBackButton />
         )}
       </div>
 

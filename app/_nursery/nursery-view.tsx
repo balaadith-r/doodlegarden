@@ -6,7 +6,7 @@ import { useAccount } from "../_account/account";
 import { useLimitLeft } from "../_lib/daily-limits";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { NurseryAdminBar } from "../_admin/nursery-admin-bar";
-import { ArtistButton, edgeStyle, FilterFace, FilterMenu, gridStyle, HomeButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "../_inventory/card-grid";
+import { ArtistButton, edgeStyle, FilterFace, FilterMenu, gridStyle, VisitBackButton, Pager, SEARCH_DELAY_MS, SearchBox, toggled, useCardGrid, useSwipePages } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
 import { OwnedCard, PlantCard } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
@@ -222,7 +222,7 @@ export function NurseryView() {
         <button className="nursery-donate" disabled={!hydrated || !canDonate} onClick={donate} type="button">
           Donate
         </button>
-        <HomeButton />
+        <VisitBackButton />
       </div>
 
       <div className="inventory-area" ref={areaRef} {...swipe}>

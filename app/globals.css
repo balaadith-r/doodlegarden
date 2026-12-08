@@ -29,6 +29,11 @@ button { font: inherit; }
 }
 .nav-link { align-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; display: inline-flex; flex: 0 0 auto; font-size: inherit; justify-content: center; min-height: 44px; padding: 0; position: relative; top: 36px; white-space: nowrap; }
 .nav-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+/* The logo, home to the garden: at the far left on a computer, first in the row on a phone (sized in em like the nav). */
+.nav-logo { color: var(--ink); display: flex; flex: 0 0 auto; font-size: 40px; margin-left: 24px; }
+.nav-logo:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.nav-logo.is-locked { opacity: 0.675; }
+.nav-logo-image { display: block; height: 1.3em; width: auto; }
 /* Greyed out while a page has its own way out (Plant New: Discard, Proceed). */
 .nav-link.is-locked { cursor: default; opacity: 0.675; }
 /* Icons are anchored to the label's center, so they travel with the word.
@@ -169,26 +174,36 @@ button { font: inherit; }
 /* Mobile: the header holds a single row of buttons. The row never wraps;
    instead the nav shrinks its type until the whole composition fits the
    viewport width.
-   --nav-content-em is the full visual width of the nav (labels, the three
-   gaps, and the icons overhanging the end labels) divided by its font size.
-   Measured with the current labels at 40px it is 432.4px / 40 = 10.8. If the
-   labels change, measure the nav at a 40px font size and update this number.
+   --nav-content-em is the full visual width of the row (the logo and its gap,
+   the labels, the three gaps, and the icons overhanging the end labels)
+   divided by its font size. The nav alone measured 432.4px / 40 = 10.8 at
+   40px; the logo adds 1.42 (0.9em tall: 1.02em wide, then a 0.4em gap
+   to the Nursery cash icon, which overhangs the word by 0.63em). If the labels change, measure the row at a 40px
+   font size and update this number.
    The 40px subtracted from 100vw is horizontal chrome: 2 x 18px header
    padding plus up to 2 x 2px border, leaving a couple of pixels of slack. */
 @media (max-width: 760px) {
   .garden-home { border-width: 1px; }
   /* Trimmed above and below the nav (was 17px and 16px) so the card grids get more height. */
-  .garden-header { align-items: flex-start; flex-basis: auto; flex-direction: column; gap: 16px; padding: 13px 18px 4px; }
+  .garden-header {
+    --nav-content-em: calc(10.8 + 1.53);
+    --nav-font: min(40px, calc((100vw - 40px) / var(--nav-content-em)));
+    align-items: center;
+    flex-basis: auto;
+    justify-content: center;
+    padding: 13px 18px 4px;
+  }
+  .nav-logo { font-size: var(--nav-font); margin: 0 1.03em 0 0; }
+  /* A touch bigger than the words, and lifted so its middle meets theirs
+     (the letters sit high in their line box). */
+  .nav-logo-image { height: 1em; translate: 0 -0.16em; }
   .garden-navigation {
-    --nav-content-em: 10.8;
     display: flex;
     flex-wrap: nowrap;
-    font-size: min(40px, calc((100vw - 40px) / var(--nav-content-em)));
+    font-size: var(--nav-font);
     gap: 1em;
     justify-content: center;
-    max-width: 100%;
     padding-bottom: 2px;
-    width: 100%;
   }
   .nav-link { margin-left: 0; top: auto; }
   .garden-controls { bottom: 14px; right: 14px; }

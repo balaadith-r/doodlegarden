@@ -22,12 +22,6 @@ export function gardenHref(username: string) {
   return `/garden?name=${encodeURIComponent(username)}`;
 }
 
-/** Home: the garden being visited, or your own. */
-export function useHomeHref() {
-  const name = visiting.useValue();
-  return name ? gardenHref(name) : "/";
-}
-
 export type VisitedGarden = { username: string; plants: InventoryPlant[]; placements: Placement[] };
 
 type GardenRow = {

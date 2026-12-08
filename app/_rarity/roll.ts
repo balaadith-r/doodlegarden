@@ -16,8 +16,8 @@ export type RarityOdds = Record<Rarity, number>;
  * The odds, as weights out of 1,000. Each tier's chance is its share of the
  * total: Abysmal 10%, Common 45%, Rare 27%, Mythic 11%, Legendary 5.5%,
  * Ultra Legendary 1.5% (TODO 72). Simulated with pity and lucky spins: a
- * Legendary or better every few days and an Ultra about every 53 plants
- * (two weeks at ~4 plants a day), and a lucky spin about every 31 plants.
+ * Legendary or better every 11 or so plants and an Ultra about every 62
+ * (about two weeks at ~4 plants a day), and a lucky spin about every 31 plants.
  */
 export const ODDS: RarityOdds = {
   abysmal: 100,
@@ -30,7 +30,8 @@ export const ODDS: RarityOdds = {
 
 /**
  * - Pity: rolls in a row without Legendary or better. The PITY_AT-th such
- *   roll is guaranteed Legendary or better, then it starts again.
+ *   roll is guaranteed Legendary or better: an Ultra only by its usual odds,
+ *   otherwise Legendary (TODO 105). Then it starts again.
  * - Lucky picks ("Abysmal luck"): every Abysmal kept earns a point;
  *   ABYSMALS_PER_PICK points make one lucky pick, which turns a new plant's
  *   roll into the best of three. A lucky pick is one roll for pity, like any
@@ -53,9 +54,8 @@ export type Counters = {
  */
 export type LastRoll = { plantId: string; rarity: Rarity; before: Counters; lucky: boolean };
 
-/** Legendary or better: what pity guarantees. */
-const PITY_TIERS: Rarity[] = ["legendary", "ultra-legendary"];
-const isPity = (rarity: Rarity) => PITY_TIERS.includes(rarity);
+/** Legendary or better: what resets pity. */
+const isPity = (rarity: Rarity) => rarity === "legendary" || rarity === "ultra-legendary";
 
 /** One weighted pick, nothing saved. Also used by the admin re-roll. */
 export function pickTier(odds: RarityOdds, tiers: readonly Rarity[] = RARITIES): Rarity {
@@ -83,10 +83,10 @@ export type RollOutcome = { rarity: Rarity; pity: boolean; counters: Counters; l
 /** A new plant's roll. Pure luck: the drawing never changes the odds. */
 export function rollFor(plantId: string, before: Counters): RollOutcome {
   let rarity = pickTier(ODDS);
-  // The PITY_AT-th roll in a row without Legendary or better gets one
-  // (Legendary or Ultra, by their odds).
+  // The PITY_AT-th roll in a row without Legendary or better gets Legendary
+  // (an Ultra it rolled anyway is kept, so pity never adds Ultras).
   const pity = before.sincePity >= PITY_AT - 1 && !isPity(rarity);
-  if (pity) rarity = pickTier(ODDS, PITY_TIERS);
+  if (pity) rarity = "legendary";
   return { rarity, pity, counters: countersAfter(before, rarity, false), lastRoll: { plantId, rarity, before, lucky: false } };
 }
 
@@ -101,7 +101,7 @@ export function luckyRollFor(plantId: string, before: Counters): RollOutcome | n
   let rarity = best(rolls);
   // Pity still guarantees the best pointer.
   const pity = before.sincePity >= PITY_AT - 1 && !isPity(rarity);
-  if (pity) rolls[rolls.indexOf(rarity)] = rarity = pickTier(ODDS, PITY_TIERS);
+  if (pity) rolls[rolls.indexOf(rarity)] = rarity = "legendary";
   return { rarity, pity, counters: countersAfter(before, rarity, true), lastRoll: { plantId, rarity, before, lucky: true }, luckyRolls: rolls };
 }
 

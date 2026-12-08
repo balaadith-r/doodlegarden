@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ADMIN_TOOLS } from "../_admin/admin";
 import { hasInk } from "../_drawing/drawing";
+import { SiteHeader } from "../_components/site-header";
 import { LoadingNote } from "../_components/loading-note";
-import { HomeButton } from "../_inventory/card-grid";
 import { useInventory } from "../_inventory/inventory";
 import { PinnedCard } from "../_inventory/plant-card";
 import { useResetOnLeave } from "../_lib/reset-on-leave";
@@ -45,7 +45,17 @@ function Toolbar({ children }: { children: ReactNode }) {
  */
 export function MeView() {
   const state = useAccountState();
+  return (
+    <>
+      {/* A new account can't leave until its details are filled in: the nav
+          is locked, and Back (which signs out) is the only way off. */}
+      <SiteHeader current="Me" locked={state.status === "new"} />
+      <MeBody state={state} />
+    </>
+  );
+}
 
+function MeBody({ state }: { state: ReturnType<typeof useAccountState> }) {
   // The account is only known once the page has asked; show nothing rather than flash the wrong screen.
   if (state.status === "loading")
     return (
@@ -97,7 +107,6 @@ function SignUp() {
     <div className="me-page me-signup">
       <Toolbar>
         <BackButton />
-        <HomeButton />
       </Toolbar>
       <div className="me-signup-body">
         <h2 className="me-signup-title">Sign up / Login</h2>
@@ -158,7 +167,6 @@ function FillDetails({ onBack }: { onBack: () => void }) {
     <form className="me-page me-details" onSubmit={create}>
       <Toolbar>
         <BackButton onClick={onBack} />
-        <HomeButton />
       </Toolbar>
       <h2 className="me-details-title">Fill in some details</h2>
       <label className="me-details-label" htmlFor="me-username">
@@ -224,7 +232,6 @@ function Profile({ account }: { account: Account }) {
       <Toolbar>
         <BackButton />
         <span className="me-toolbar-end">
-          <HomeButton />
           <Link aria-label="Settings" className="icon-button" href="/me/settings">
             <Image alt="" height={22} src="/figma/me/settings.svg" width={22} />
           </Link>

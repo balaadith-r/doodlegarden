@@ -52,11 +52,25 @@ const navigation: readonly NavItem[] = [
  * and can't be clicked (so it can't reload the page), and the others work.
  * `locked` greys out every title and stops them all working, for steps that
  * must be finished their own way, such as the rarity reveal (Proceed).
+ *
+ * The logo goes home to your garden. On the garden itself ("Garden") it just
+ * sits there, not greyed (a greyed logo would look broken); locked, it greys
+ * out with the rest.
  */
-export function SiteHeader({ current, locked = false }: { current?: NavLabel; locked?: boolean }) {
+export function SiteHeader({ current, locked = false }: { current?: NavLabel | "Garden"; locked?: boolean }) {
+  const logo = <Image alt="" className="nav-logo-image" height={129} loading="eager" src="/figma/logo-plant.svg" width={146} />;
   return (
     <header className="garden-header">
       <h1 className="sr-only">doodlegarden</h1>
+      {locked || current === "Garden" ? (
+        <span aria-current={current === "Garden" ? "page" : undefined} aria-label="doodlegarden" className={`nav-logo${locked ? " is-locked" : ""}`} role="img">
+          {logo}
+        </span>
+      ) : (
+        <Link aria-label="Home: your garden" className="nav-logo" href="/">
+          {logo}
+        </Link>
+      )}
       <nav aria-label="Primary navigation" className="garden-navigation">
         {navigation.map(({ label, icons, className, href }) => {
           const content = (

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { MeView } from "../_account/me-view";
-import { SiteHeader } from "../_components/site-header";
 
 export const metadata: Metadata = {
   title: "Me",
@@ -11,7 +10,6 @@ export const metadata: Metadata = {
 export default function MePage() {
   return (
     <main className="garden-home">
-      <SiteHeader current="Me" />
       <MeView />
     </main>
   );

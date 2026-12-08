@@ -6,7 +6,7 @@ export default function Home() {
   return (
     <main className="garden-home">
       {process.env.NODE_ENV === "development" ? <DevIconAnchors /> : null}
-      <SiteHeader />
+      <SiteHeader current="Garden" />
       <GardenCanvas />
     </main>
   );

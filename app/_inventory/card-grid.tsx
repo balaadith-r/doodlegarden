@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { gardenHref, useHomeHref } from "../_garden/visit";
+import { gardenHref, visiting } from "../_garden/visit";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /**
@@ -201,15 +201,15 @@ export function ArtistButton({ artist, ownName, disabled = false }: { artist: st
 }
 
 /**
- * The boxed house at the right of a toolbar, the way home (the nav has no
- * garden link): your garden, or the garden you're visiting until you leave it
- * with its back arrow.
+ * While visiting someone's garden, a boxed arrow at the right of the toolbar
+ * back to that garden. Otherwise nothing: the nav logo is the way home.
  */
-export function HomeButton() {
-  const href = useHomeHref();
+export function VisitBackButton() {
+  const name = visiting.useValue();
+  if (!name) return null;
   return (
-    <Link aria-label={href === "/" ? "Home to your garden" : "Back to the garden you're visiting"} className="icon-button" href={href}>
-      <Image alt="" height={20} src="/figma/home.svg" width={19} />
+    <Link aria-label="Back to the garden you're visiting" className="icon-button" href={gardenHref(name)}>
+      <Image alt="" height={15} src="/figma/plant-new/undo.svg" width={16} />
     </Link>
   );
 }

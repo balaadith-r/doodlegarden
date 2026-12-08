@@ -16,8 +16,17 @@ test("the PITY_AT-th roll without Legendary or better gets one, the one before d
 
   const pity = rollFor("b", before.counters);
   assert.equal(pity.pity, true);
-  assert.ok(["legendary", "ultra-legendary"].includes(pity.rarity));
+  assert.equal(pity.rarity, "legendary");
   assert.equal(pity.counters.sincePity, 0);
+});
+
+test("pity never adds Ultras: an Ultra rolled on the pity roll is kept, by its usual odds (105)", (t) => {
+  t.after(() => mock.restoreAll());
+  mock.method(Math, "random", () => 0.999); // the top of the range is Ultra Legendary
+  const roll = rollFor("u", { sincePity: PITY_AT - 1, abysmals: 0 });
+  assert.equal(roll.rarity, "ultra-legendary");
+  assert.equal(roll.pity, false);
+  assert.equal(roll.counters.sincePity, 0);
 });
 
 test("a lucky pick needs 3 Abysmals and spends them", (t) => {
