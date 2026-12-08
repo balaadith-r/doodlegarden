@@ -263,8 +263,10 @@ function pointerLayout(landing: Wedge[], spot: LandingSpot): number[] {
 /**
  * The odds as a pie, one coloured wedge per tier sized by its chance, and a
  * triangle pointer for each of `results` (one, or three for a lucky pick)
- * that circles the middle and lands on its tier. The results are decided
- * before the spin starts; the spin only reveals them. Each new `spin` request
+ * that circles the middle and lands on its tier. `results` can still be on
+ * its way (null) when the spin starts: the pointer goes round at the spin's
+ * starting speed until they arrive, then slows down onto them from there
+ * (TODO 102: the roll happens at SPIN, on the server). Each new `spin` request
  * starts the pointers from wherever they are, so skip can take over a spin
  * already running. A lucky pick's three pointers set off together from the
  * same spot, fan out straight away to how they'll land, and go round together
@@ -280,7 +282,8 @@ export function RarityWheel({
   spot = "random",
 }: {
   odds: RarityOdds;
-  results: Rarity[];
+  /** Null while the roll is on its way: one pointer, going round until they come. */
+  results: Rarity[] | null;
   /** The pointer whose tier the plant keeps (the best, for a lucky pick). */
   kept: number;
   spin: SpinRequest | null;
@@ -291,15 +294,21 @@ export function RarityWheel({
   const anglesRef = useRef<number[]>([]);
   const landedRef = useRef(false);
   const onStopRef = useRef(onStop);
+  /** When the pointer last moved going round before the results came (null if it didn't): the slowdown carries on from there, at its speed. */
+  const freeSpunRef = useRef<number | null>(null);
   const slices = useMemo(() => wedges(odds), [odds]);
-  const resultsKey = results.join(",");
-  // Each round has its own wheel, so where the pointers land is picked once.
-  const [plan] = useState(() => {
-    const landing = results.map((tier) => slices.find((slice) => slice.rarity === tier));
+  const shown = results ?? ["abysmal"];
+  const resultsKey = shown.join(",");
+  // Where the pointers land is picked once, as soon as the results are known
+  // (undefined until then; null if a tier isn't on the wheel).
+  const makePlan = (tiers: Rarity[]) => {
+    const landing = tiers.map((tier) => slices.find((slice) => slice.rarity === tier));
     if (!landing.every((wedge) => wedge)) return null;
     const targets = pointerLayout(landing as Wedge[], spot);
     return { targets, ...landingPlan(targets) };
-  });
+  };
+  const [plan, setPlan] = useState(() => (results ? makePlan(results) : undefined));
+  if (results && plan === undefined) setPlan(makePlan(results));
 
   useLayoutEffect(() => {
     onStopRef.current = onStop;
@@ -308,14 +317,30 @@ export function RarityWheel({
   useEffect(() => {
     const count = resultsKey.split(",").length;
     const hands = handsRef.current.slice(0, count);
-    if (!spin || !plan || hands.some((hand) => !hand)) return;
-    const { targets, order: landingOrder, creeps } = plan;
+    if (!spin || plan === null || hands.some((hand) => !hand)) return;
 
     // The pointers are turned straight on the page, once a frame, without React.
     const turnTo = (index: number, angle: number) => {
       anglesRef.current[index] = angle;
       hands[index]!.setAttribute("transform", `rotate(${angle} ${CENTER} ${CENTER})`);
     };
+
+    // The roll is on its way: go round at a full spin's starting speed until it comes.
+    if (plan === undefined) {
+      if (motionReduced()) return;
+      const { durationMs, turns, slowdown } = SPIN_SPEEDS.roll;
+      const degreesPerMs = (slowdown * (360 * turns + 180)) / durationMs;
+      let last = performance.now();
+      freeSpunRef.current = last;
+      let frame = requestAnimationFrame(function go(now) {
+        turnTo(0, (anglesRef.current[0] ?? 0) + degreesPerMs * Math.max(0, now - last));
+        last = now;
+        freeSpunRef.current = now;
+        frame = requestAnimationFrame(go);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    const { targets, order: landingOrder, creeps } = plan;
     // Shown again after landing (Next.js hides the page on navigating away):
     // stay put rather than spinning again.
     if (landedRef.current) {
@@ -325,7 +350,7 @@ export function RarityWheel({
 
     const settings: SpinSettings = SPIN_SPEEDS[spin.speed];
     const still = motionReduced();
-    const duration = still ? 0 : settings.durationMs;
+    const fullDuration = still ? 0 : settings.durationMs;
     // One pointer leads; the others keep their landing distance from it. The
     // lead is the one after the biggest empty stretch, so fanning out never
     // passes one pointer over another.
@@ -335,6 +360,8 @@ export function RarityWheel({
     const leadFrom = anglesRef.current[lead] ?? 0;
     // The first time past `from` that the lead points at its target, plus the extra full turns.
     const leadEnd = targets[lead] + 360 * Math.ceil((leadFrom - targets[lead]) / 360) + (still ? 0 : 360 * settings.turns);
+    // Carrying on from a free spin: the slowdown is stretched or shrunk to start at its speed, with no jolt.
+    const duration = freeSpunRef.current !== null ? (fullDuration * (leadEnd - leadFrom)) / (360 * settings.turns + 180) : fullDuration;
     const ends = targets.map((target) => (((target - targets[lead]) % 360) + 360) % 360);
     // Landing one after the other (see landingPlan): a later pointer rides
     // along a little behind its spot and creeps on into it after the one
@@ -346,7 +373,8 @@ export function RarityWheel({
     });
     const lastLanding = Math.max(...offsets.map(({ landsAt }) => landsAt));
     const creepStart = duration * LUCKY_LANDING.creepFrom;
-    const startTime = performance.now();
+    // From a free spin, timed from its last frame, so the next frame doesn't stall.
+    const startTime = freeSpunRef.current ?? performance.now();
     let frame = 0;
 
     const step = (now: number) => {
@@ -372,7 +400,7 @@ export function RarityWheel({
     return () => cancelAnimationFrame(frame);
   }, [spin, plan, resultsKey]);
 
-  const drawOrder = results.map((_, index) => index).sort((a, b) => Number(a === kept) - Number(b === kept));
+  const drawOrder = shown.map((_, index) => index).sort((a, b) => Number(a === kept) - Number(b === kept));
   const pointer = `M${CENTER + POINTER.tip} ${CENTER}L${CENTER + POINTER.base} ${CENTER - POINTER.halfWidth}L${CENTER + POINTER.base} ${CENTER + POINTER.halfWidth}Z`;
 
   return (

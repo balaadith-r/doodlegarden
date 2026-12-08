@@ -14,7 +14,7 @@ import { formatShare, rarityEngine, rarityShares } from "./engine";
 import { ABYSMALS_PER_PICK, countersBefore, luckyPicks, useLuck } from "./luck";
 import { pendingReveal } from "./pending-reveal";
 import { RARITY_LABELS, rarityRank, type Rarity } from "./rarity";
-import { RarityWheel, type LandingSpot, type SPIN_SPEEDS, type SpinRequest } from "./rarity-wheel";
+import { RarityWheel, type LandingSpot, type SpinRequest } from "./rarity-wheel";
 
 // The drawing's frame in the Figma design.
 const PLANT_FRAME = { width: 136, height: 120 };
@@ -49,16 +49,15 @@ function celebrationConfetti() {
   return burstConfetti({ pieces: CELEBRATION.confettiPieces, reach: CELEBRATION.confettiReach, unit: "var(--u)", rim: circleRim(SPIN_RADIUS) });
 }
 
-type SpinSpeed = keyof typeof SPIN_SPEEDS;
-
-/** A round of the wheel: its results once rolled (null until then), and the spin to start with, if it opens spinning. */
-type Round = { id: number; results: Rarity[] | null; spot: LandingSpot; admin?: boolean; start?: SpinSpeed; failed?: boolean };
+/** A round of the wheel: its results once rolled (null until then). */
+type Round = { id: number; results: Rarity[] | null; spot: LandingSpot; admin?: boolean; failed?: boolean };
 
 /**
  * Plant New's second step, after Create: the new plant's rarity is rolled
- * and revealed on the odds wheel. SPIN (or skip) rolls it on the server, then
- * the pointer goes round to it (TODO 102: nothing is decided before, so
- * there's nothing to peek at). Proceed is the only way to finish it, and
+ * and revealed on the odds wheel. SPIN (or skip) starts the pointer going
+ * round and rolls it on the server meanwhile; the pointer then slows down
+ * onto the result (TODO 102: nothing is decided before, so there's nothing to
+ * peek at). Proceed is the only way to finish it, and
  * takes the player home. Leaving any other way keeps it waiting here.
  *
  * `rolled` is the plant's rolls if it was already rolled (a reload after SPIN,
@@ -94,12 +93,12 @@ export function RarityReveal({ plant, rolled }: { plant: UnrolledPlant; rolled: 
     setRound((current) => ({ id: current.id + 1, results, spot: "random" }));
   }
 
-  // SPIN or skip on a plant not rolled yet: rolled first, then a new round opens already spinning.
-  async function rollAndSpin(speed: SpinSpeed) {
+  // SPIN or skip on a plant not rolled yet: the wheel is already going round; the results join this same round.
+  async function rollWhileSpinning() {
     setStarted(true);
     try {
       const results = await roll(false);
-      setRound((current) => ({ id: current.id + 1, results, spot: "random", start: speed === "skip" ? "skip" : results.length > 1 ? "lucky" : "roll" }));
+      setRound((current) => ({ ...current, results }));
     } catch {
       // Couldn't roll (offline, say): SPIN comes back, saying so.
       setRound((current) => ({ id: current.id + 1, results: null, spot: current.spot, failed: true }));
@@ -112,12 +111,11 @@ export function RarityReveal({ plant, rolled }: { plant: UnrolledPlant; rolled: 
         blocked={offer}
         failed={round.failed === true}
         key={round.id}
-        onRoll={rollAndSpin}
+        onRoll={rollWhileSpinning}
         onSpin={() => setStarted(true)}
         plant={plant}
         results={round.results}
         spot={round.spot}
-        start={round.start}
       />
       {offer ? <LuckOffer onSave={() => setSaved(true)} onUse={takeLuckyPick} picks={picks} /> : null}
       {ADMIN_TOOLS ? (
@@ -196,26 +194,23 @@ function RevealRound({
   plant,
   results: rolls,
   spot,
-  start,
   failed,
   blocked,
   onSpin,
   onRoll,
 }: {
   plant: UnrolledPlant;
-  /** Null until the plant is rolled: SPIN or skip then asks for the roll (onRoll) instead of spinning. */
+  /** Null until the plant is rolled: SPIN or skip then also asks for the roll (onRoll), and the wheel lands once it comes. */
   results: Rarity[] | null;
   spot: LandingSpot;
-  /** Opens already spinning, at this speed (just rolled). */
-  start?: SpinSpeed;
   /** The last roll didn't go through. */
   failed: boolean;
   /** The Abysmal Luck pop-up is open over it. */
   blocked: boolean;
   onSpin: () => void;
-  onRoll: (speed: SpinSpeed) => void;
+  onRoll: () => void;
 }) {
-  // Before the roll the wheel shows one pointer at rest; it never spins to this stand-in.
+  // Before the roll the wheel shows one pointer; nothing lands until the real results come.
   const results = rolls ?? ["abysmal"];
   const lucky = results.length > 1;
   // The best roll is the one kept (for a single roll, the only one).
@@ -226,9 +221,9 @@ function RevealRound({
   const proceedRef = useRef<HTMLButtonElement>(null);
   const proceedingRef = useRef(false);
   const timersRef = useRef<number[]>([]);
-  const [phase, setPhase] = useState<Phase>(start ? "spinning" : "ready");
-  const [spin, setSpin] = useState<SpinRequest | null>(start ? { speed: start, id: 1 } : null);
-  const [pressed, setPressed] = useState(start !== undefined && start !== "skip");
+  const [phase, setPhase] = useState<Phase>("ready");
+  const [spin, setSpin] = useState<SpinRequest | null>(null);
+  const [pressed, setPressed] = useState(false);
   const [confetti, setConfetti] = useState<ConfettiPiece[] | null>(null);
   const [showOdds, setShowOdds] = useState(false);
   const odds = rarityEngine.odds;
@@ -264,22 +259,23 @@ function RevealRound({
   function startSpin() {
     if (phase !== "ready") return;
     setShowOdds(false);
+    onSpin();
     setPressed(true);
     setPhase("spinning");
-    if (!rolls) return onRoll(lucky ? "lucky" : "roll");
-    onSpin();
     setSpin({ speed: lucky ? "lucky" : "roll", id: 1 });
+    if (!rolls) onRoll();
   }
 
   // Skip only skips the spinning: the pointer jumps to its spot, and the
   // celebration still plays.
   function skip() {
-    if (landed || spin?.speed === "skip" || (!rolls && phase !== "ready")) return;
+    if (landed || spin?.speed === "skip") return;
     setShowOdds(false);
-    setPhase("spinning");
-    if (!rolls) return onRoll("skip");
     onSpin();
+    setPhase("spinning");
     setSpin({ speed: "skip", id: (spin?.id ?? 0) + 1 });
+    // Not rolled yet, nor asked for (skip pressed before SPIN): the pointer jumps once it's in.
+    if (!rolls && phase === "ready") onRoll();
   }
 
   function land() {
@@ -316,7 +312,7 @@ function RevealRound({
 
         {/* The wheel and the SPIN circle over its middle. Both stay after the
             landing, so the pointer still shows where it stopped. */}
-        <RarityWheel kept={kept} odds={odds} onStop={land} results={results} spin={spin} spot={spot} />
+        <RarityWheel kept={kept} odds={odds} onStop={land} results={rolls} spin={spin} spot={spot} />
         <button
           aria-label={failed ? "Couldn't spin, spin the wheel again" : "Spin the wheel"}
           className={`reveal-spin${pressed ? " is-pressed" : ""}${landed ? " is-landed" : ""}`}
