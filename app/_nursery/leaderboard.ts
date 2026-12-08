@@ -17,7 +17,7 @@ const BY_RARITY: BoardInfo[] = [...RARITIES].reverse().map((rarity) => ({
   key: rarity,
   label: RARITY_LABELS[rarity],
   column: "Plants",
-  info: `Your own ${RARITY_LABELS[rarity]} plants you still have. Nursery copies don't count.`,
+  info: `Your original ${RARITY_LABELS[rarity]} plants.`,
 }));
 
 /** The boards in the menu, in two groups: each board's name, its last column, and what the column's info says. */
@@ -26,7 +26,7 @@ export const BOARD_GROUPS: { label: string; boards: BoardInfo[] }[] = [
     label: "Overall",
     boards: [
       { key: "rarest", label: "Rarest Garden", column: "Points", info: "Sum of your 25 rarest plants.\nCommon 1 · Rare 2 · Mythic 4 · Legendary 6 · Ultra 25" },
-      { key: "plants", label: "Most Plants", column: "Plants", info: "Plants you drew and still have. Deleted plants and Nursery copies don't count." },
+      { key: "plants", label: "Most Plants", column: "Plants", info: "Your current original plants." },
       { key: "donated", label: "Most Donated", column: "Donated", info: "Plants you've donated to the Nursery." },
       { key: "popular", label: "Most Popular", column: "Taken", info: "How many times other players took your donated plants from the Nursery." },
     ],
