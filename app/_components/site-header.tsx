@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { PageTrail } from "./page-trail";
 
 type NavLabel = "Nursery" | "Inventory" | "Plant New" | "Me";
 
@@ -61,6 +62,7 @@ export function SiteHeader({ current, locked = false }: { current?: NavLabel | "
   const logo = <Image alt="" className="nav-logo-image" height={129} loading="eager" src="/figma/logo-plant.svg" width={146} />;
   return (
     <header className="garden-header">
+      <PageTrail />
       <h1 className="sr-only">doodlegarden</h1>
       {locked || current === "Garden" ? (
         <span aria-current={current === "Garden" ? "page" : undefined} aria-label="doodlegarden" className={`nav-logo${locked ? " is-locked" : ""}`} role="img">

@@ -11,11 +11,17 @@ import { parsePlacements, type Placement } from "./layout";
  * too, can visit; the garden comes straight from the database
  * (public_garden, supabase/migrations/0005_public_gardens.sql).
  *
- * While a visit is on, Home (the house button) leads back to their garden.
- * The visit ends when your own garden shows: its back arrow, Use, or any
- * other way home.
+ * While a visit is on, the other pages' back arrow leads back to their
+ * garden. The visit ends when your own garden shows, or with the garden's
+ * back arrow, which returns to the page the visit started from.
  */
 export const visiting = createMemoryValue<string | null>(null);
+
+/** The page shown now and the one before (paths in the app), kept by PageTrail. */
+export const pageTrail = createMemoryValue<{ current: string | null; previous: string | null }>({ current: null, previous: null });
+
+/** Where the visited garden's back arrow goes: the page the visit started from (your garden if unknown). */
+export const visitReturn = createMemoryValue<string>("/");
 
 /** Where a player's garden is. */
 export function gardenHref(username: string) {

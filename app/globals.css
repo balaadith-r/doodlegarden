@@ -386,6 +386,57 @@ button { font: inherit; }
 /* The result count at the search box's right end (TODO 61). */
 .search-box-count { flex: none; font-size: 20px; line-height: 1; opacity: 0.55; padding-top: 0.26em; }
 .search-box input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+/* The Nursery's tabs (Plants, Leaderboards, Users), from the Figma design: the
+   current one filled in ink, the others boxed like Donate. Centred, so the row
+   sits in the same place on every tab whatever size the cards are. */
+.nursery-tabs { display: flex; flex: none; gap: 6.9px; justify-content: center; padding: 7.6px 0 0; }
+.nursery-tab { align-items: center; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); cursor: pointer; display: flex; flex: none; font-family: inherit; font-size: 24px; height: 33.3px; justify-content: center; line-height: 1; padding: 0.26em 0 0; width: 99.8px; }
+.nursery-tab[aria-current="page"] { background: var(--ink); color: var(--paper); cursor: default; }
+.nursery-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* Leaderboards tab (TODO 17), from the Figma design. The board picker spans
+   the page; tapping it opens the boards. On wide screens it and the table stay
+   at a phone's width, centred. */
+.nursery-boards, .nursery-users { align-items: stretch; }
+.board-bar { align-items: center; align-self: center; display: flex; flex: none; gap: 7.5px; max-width: 600px; padding: 7.6px 6px 0; width: 100%; }
+.board-picker { flex: 1; position: relative; }
+.board-picker-button { align-items: center; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; font-size: 28px; gap: 7px; height: 37px; justify-content: center; line-height: 1; padding: 0.26em 0 0; width: 100%; }
+.board-picker-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.board-picker-arrow { display: block; margin-top: -0.2em; }
+/* The boards open over the title itself. */
+.board-menu { right: 0; top: 0; }
+/* The table: a header and your own row fixed, the rows between scrolling
+   under them. Each row is a grid; the rank and score columns are as wide as
+   their longest number (in ch, set from the rows), taken from the User column. */
+.board-table { align-self: center; display: flex; flex: 1; flex-direction: column; max-width: 600px; min-height: 0; padding: 14px 23.6px 14px; position: relative; width: 100%; }
+.board-row { align-items: baseline; column-gap: 24px; display: grid; font-size: 30px; grid-template-columns: max(var(--rank-head, 2.6em), calc((var(--rank-digits, 1) + 1) * 1ch)) minmax(0, 1fr) max(var(--score-head, 2em), calc(var(--score-digits, 1) * 1ch)); line-height: 1; min-height: 36.5px; padding: 0.3em 6px 0; position: relative; }
+.board-row > span { min-width: 0; }
+.board-head { border-bottom: 1.5px solid var(--ink); flex: none; padding-bottom: 6px; }
+.board-head-word { display: inline-block; }
+.board-place { text-align: center; white-space: nowrap; }
+.board-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-name a { color: inherit; text-decoration: none; }
+.board-name a:hover, .board-name a:focus-visible { text-decoration: underline; }
+.board-score { position: relative; text-align: center; white-space: nowrap; }
+.board-list { flex: 1; list-style: none; margin: 0; min-height: 0; overflow-y: auto; padding: 8px 0; }
+.board-row.is-me { background: var(--ink); color: var(--paper); }
+.board-you { border-top: 1.5px solid var(--ink); flex: none; padding-top: 0.45em; }
+.board-empty { font-size: 28px; line-height: 1; margin: 24px 0; text-align: center; }
+.nursery-boards .loading-note { text-align: center; }
+/* The (i) by a score: the wheel's ring and i, hanging off the column's right edge. */
+.board-info { background: none; border: 0; color: inherit; cursor: pointer; height: 17.9px; padding: 0; position: absolute; right: -21px; top: -8px; width: 17.2px; }
+.board-info::after { content: ""; inset: -10px; position: absolute; }
+.board-info-i { font-size: 24px; left: 7px; line-height: 21px; position: absolute; top: -2.45px; }
+.board-info-x { align-items: center; display: flex; font-size: 17px; inset: 0; justify-content: center; line-height: 1; padding-top: 0.2em; position: absolute; }
+.board-you .board-info { right: -21px; }
+/* Its note, just under the header (or above your row), over the list; tapping it closes it. */
+.board-note { background: var(--paper); border: 1.5px solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; font-size: 22px; line-height: 1.15; max-width: 280px; padding: calc(8px + 0.2em) 10px 8px; position: absolute; right: 0; text-align: left; top: calc(100% + 4px); z-index: 5; }
+.board-note-up { bottom: calc(100% + 4px); top: auto; }
+/* Users tab (TODO 81): one boxed name per gardener found. */
+.nursery-users .search-box { max-width: none; }
+.users-list { align-self: center; display: flex; flex: 1; flex-direction: column; max-width: 600px; width: 100%; gap: 5.5px; list-style: none; margin: 0; min-height: 0; overflow-y: auto; padding: 14px 27.6px; }
+.users-name { align-items: center; border: 1px solid var(--ink); color: var(--ink); display: flex; font-size: 30px; justify-content: center; line-height: 1; min-height: 38.7px; padding: 0.26em 8px 0; text-decoration: none; }
+.users-name:hover { background: rgb(62 62 62 / 0.1); }
+.users-name:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .nursery-donate { background: var(--ink); border: 0; margin-left: auto; box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--paper); cursor: pointer; flex: none; font-family: inherit; font-size: 28px; height: 32px; line-height: 1; padding: 0.26em 0 2px; width: 96.5px; }
 .nursery-donate:disabled { background: color-mix(in srgb, var(--ink) 40%, var(--paper)); box-shadow: none; cursor: default; }
 .nursery-donate:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }

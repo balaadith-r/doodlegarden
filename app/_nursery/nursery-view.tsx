@@ -13,6 +13,7 @@ import { useResetOnLeave } from "../_lib/reset-on-leave";
 import { useHydrated } from "../_lib/stores";
 import { addFromNursery, nurseryNotice, useDonatedPlantIds, useNurseryPage, type NurseryCard, type NurseryShow, type NurserySort } from "./nursery";
 import { noticeConfetti, NurseryNoticePopup } from "./nursery-notice";
+import { NURSERY_SHRINK, NurseryTabs } from "./nursery-tabs";
 
 const SORTS: { key: NurserySort; label: string }[] = [
   { key: "latest", label: "Latest" },
@@ -50,7 +51,7 @@ export function NurseryView() {
   const donationsToday = useLimitLeft("donations");
   const notice = nurseryNotice.useValue();
   const areaRef = useRef<HTMLDivElement>(null);
-  const grid = useCardGrid(areaRef);
+  const grid = useCardGrid(areaRef, NURSERY_SHRINK);
 
   const [sort, setSort] = useState<NurserySort>("latest");
   const [show, setShow] = useState<NurseryShow>("all");
@@ -200,6 +201,7 @@ export function NurseryView() {
 
   return (
     <div className="inventory nursery" style={edgeStyle(grid)}>
+      <NurseryTabs current="Plants" />
       <div className="inventory-toolbar nursery-toolbar">
         <FilterMenu
           button={<FilterFace changed={isFiltered} />}

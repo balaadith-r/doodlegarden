@@ -38,6 +38,7 @@ const SIDEWAYS_PHONE = "(orientation: landscape) and (max-height: 500px)";
 const SIDEWAYS_ROWS = 2;
 
 // The most phone cards shrink (a share of their full width) to fit 3 rows.
+// A page can allow more: the Nursery's tab row leaves its cards less height.
 const PHONE_SHRINK = 0.12;
 
 // A sideways drag at least this long (px), and mostly sideways, turns the page.
@@ -49,15 +50,15 @@ const SWIPE_DISTANCE = 50;
  * get more columns at full size. Rows are whatever fits the height, and the
  * rest go on later pages.
  */
-function fitGrid(width: number, height: number): GridFit {
+function fitGrid(width: number, height: number, maxShrink: number): GridFit {
   const columns = Math.max(2, Math.floor((width + CARD.gapX) / (CARD.width + CARD.gapX)));
   let cardWidth = Math.min(CARD.width, (width - CARD.gapX * (columns - 1)) / columns);
   // Phones (two columns): if 3 rows don't quite fit the height, shrink the
-  // cards a little so they do, but never by more than PHONE_SHRINK; a much
+  // cards a little so they do, but never by more than maxShrink; a much
   // shorter screen keeps full-width cards and shows fewer rows.
   if (columns === 2) {
     const fitsThreeRows = ((height + 1) / (3 * CARD.height + 2 * CARD.gapY)) * CARD.width;
-    if (fitsThreeRows < cardWidth && fitsThreeRows >= cardWidth * (1 - PHONE_SHRINK)) cardWidth = fitsThreeRows;
+    if (fitsThreeRows < cardWidth && fitsThreeRows >= cardWidth * (1 - maxShrink)) cardWidth = fitsThreeRows;
   }
   const scale = cardWidth / CARD.width;
   // A pixel of slack, so a screen exactly the design's size still fits 3 rows.
@@ -71,14 +72,14 @@ function fitGrid(width: number, height: number): GridFit {
 }
 
 /** The grid that fits the area the cards go in, kept up to date as it resizes. */
-export function useCardGrid(areaRef: RefObject<HTMLElement | null>) {
+export function useCardGrid(areaRef: RefObject<HTMLElement | null>, maxShrink = PHONE_SHRINK) {
   const [grid, setGrid] = useState<GridFit>({ columns: 2, rows: 3, cardWidth: CARD.width, edge: AREA_PADDING + CARD_BORDER + FRAME_INSET, slack: 0 });
 
   useEffect(() => {
     const area = areaRef.current;
     if (!area) return;
     function fit(width: number, height: number) {
-      const fitted = fitGrid(width, height);
+      const fitted = fitGrid(width, height, maxShrink);
       // A sideways phone scrolls, so its dots just follow the cards (no slack to centre in).
       const next = window.matchMedia(SIDEWAYS_PHONE).matches ? { ...fitted, rows: SIDEWAYS_ROWS, slack: 0 } : fitted;
       setGrid((current) =>
@@ -90,7 +91,7 @@ export function useCardGrid(areaRef: RefObject<HTMLElement | null>) {
     const observer = new ResizeObserver(([entry]) => fit(entry.contentRect.width, entry.contentRect.height));
     observer.observe(area);
     return () => observer.disconnect();
-  }, [areaRef]);
+  }, [areaRef, maxShrink]);
 
   return grid;
 }

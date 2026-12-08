@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { useAccount } from "../_account/account";
 import { BackButton } from "../_account/me-view";
 import { GardenCanvas } from "./garden-canvas";
-import { useVisitedGarden, visiting } from "./visit";
+import { pageTrail, useVisitedGarden, visiting, visitReturn } from "./visit";
 
 /** "Adith's Garden" (or "James' Garden"). */
 function gardenTitle(username: string) {
@@ -14,8 +14,9 @@ function gardenTitle(username: string) {
 
 /**
  * Another player's garden, look only, with their name over it. The back
- * arrow is the one way to your own garden; until then Home (on the other
- * pages) leads back here.
+ * arrow ends the visit and returns to the page it started from (the Users
+ * tab, a leaderboard, a plant card...); until then the other pages' back
+ * arrow leads back here.
  */
 export function GardenVisit() {
   const router = useRouter();
@@ -29,21 +30,28 @@ export function GardenVisit() {
     if (isMine) router.replace("/");
   }, [isMine, router]);
 
-  // Remembered while you look around the other pages, so Home comes back here.
+  // Remembered while you look around the other pages, so their back arrow
+  // comes back here. A new visit notes the page it started from; coming back
+  // from those pages keeps it.
   const username = visit.status === "ready" ? visit.garden.username : null;
   useEffect(() => {
-    if (username) visiting.set(username);
+    if (!username) return;
+    if (visiting.get() !== username) {
+      const from = pageTrail.get().previous;
+      visitReturn.set(from && from !== "/garden" ? from : "/");
+    }
+    visiting.set(username);
   }, [username]);
 
-  function backHome() {
+  function back() {
     visiting.set(null);
-    router.push("/");
+    router.push(visitReturn.get());
   }
 
   return (
     <div className="garden-visit">
       <div className="garden-visit-bar">
-        <BackButton onClick={backHome} />
+        <BackButton onClick={back} />
         {username ? <h2 className="garden-visit-title">{gardenTitle(username)}</h2> : null}
       </div>
       {visit.status === "ready" && !isMine ? <GardenCanvas visit={visit.garden} /> : null}
