@@ -402,8 +402,8 @@ button { font: inherit; }
 .board-picker-button { align-items: center; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 4px 4px rgb(0 0 0 / 0.25); color: var(--ink); cursor: pointer; display: flex; font-family: inherit; font-size: 28px; gap: 7px; height: 37px; justify-content: center; line-height: 1; padding: 0.26em 0 0; width: 100%; }
 .board-picker-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .board-picker-arrow { display: block; margin-top: -0.2em; }
-/* The boards open over the title itself. */
-.board-menu { right: 0; top: 0; }
+/* The boards open over the title itself, in two groups; a short screen scrolls the menu. */
+.board-menu { max-height: calc(100svh - 140px); overflow-y: auto; right: 0; top: 0; }
 /* The table: a header and your own row fixed, the rows between scrolling
    under them. Each row is a grid; the rank and score columns are as wide as
    their longest number (in ch, set from the rows), taken from the User column. */
@@ -429,7 +429,7 @@ button { font: inherit; }
 .board-info-x { align-items: center; display: flex; font-size: 17px; inset: 0; justify-content: center; line-height: 1; padding-top: 0.2em; position: absolute; }
 .board-you .board-info { right: -21px; }
 /* Its note, just under the header (or above your row), over the list; tapping it closes it. */
-.board-note { background: var(--paper); border: 1.5px solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; font-size: 22px; line-height: 1.15; max-width: 280px; padding: calc(8px + 0.2em) 10px 8px; position: absolute; right: 0; text-align: left; top: calc(100% + 4px); z-index: 5; }
+.board-note { background: var(--paper); border: 1.5px solid var(--ink); color: var(--ink); cursor: pointer; font-family: inherit; font-size: 22px; line-height: 1.15; max-width: 280px; padding: calc(8px + 0.2em) 10px 8px; position: absolute; right: 0; text-align: left; top: calc(100% + 4px); white-space: pre-line; z-index: 5; }
 .board-note-up { bottom: calc(100% + 4px); top: auto; }
 /* Users tab (TODO 81): one boxed name per gardener found. */
 .nursery-users .search-box { max-width: none; }

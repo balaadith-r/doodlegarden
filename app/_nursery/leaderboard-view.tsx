@@ -7,7 +7,7 @@ import { useAccount } from "../_account/account";
 import { gardenHref } from "../_garden/visit";
 import { VisitBackButton } from "../_inventory/card-grid";
 import { LoadingNote } from "../_components/loading-note";
-import { BOARDS, useBoard, type Board } from "./leaderboard";
+import { BOARD_GROUPS, BOARDS, useBoard, type Board } from "./leaderboard";
 import { NurseryTabs } from "./nursery-tabs";
 
 // Load the next rows once the list is scrolled this close (px) to its end.
@@ -108,10 +108,17 @@ export function LeaderboardView() {
           </button>
           {menuOpen ? (
             <div className="inventory-menu board-menu">
-              {BOARDS.map((option) => (
-                <button aria-pressed={option.key === board} className="inventory-menu-item" key={option.key} onClick={() => choose(option.key)} type="button">
-                  {option.label}
-                </button>
+              {BOARD_GROUPS.map((group) => (
+                <div aria-label={group.label} className="inventory-menu-group" key={group.label} role="group">
+                  <span aria-hidden className="inventory-menu-heading">
+                    {group.label}
+                  </span>
+                  {group.boards.map((option) => (
+                    <button aria-pressed={option.key === board} className="inventory-menu-item" key={option.key} onClick={() => choose(option.key)} type="button">
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           ) : null}

@@ -1,21 +1,40 @@
 import { useCallback, useEffect, useState } from "react";
 import { dataOwner } from "../_lib/stores";
 import { supabaseBrowser } from "../_lib/supabase/browser";
+import { RARITIES, RARITY_LABELS, type Rarity } from "../_rarity/rarity";
 
 /**
  * Leaderboards (TODO 17), the Nursery's Leaderboards tab. Each board is
- * worked out by the database (leaderboard, migration 0008) and loaded a
- * stretch at a time as the list scrolls; anyone, guests too, can look.
+ * worked out by the database (leaderboard, migrations 0008 and 0009) and
+ * loaded a stretch at a time as the list scrolls; anyone, guests too, can look.
  */
-export type Board = "rarest" | "popular" | "planted" | "generous";
+export type Board = "rarest" | "plants" | "donated" | "popular" | Rarity;
 
-/** Each board's name, its last column, and what the column's info says. */
-export const BOARDS: { key: Board; label: string; column: string; info: string }[] = [
-  { key: "rarest", label: "Rarest Garden", column: "Points", info: "Your 25 rarest plants: Common 1 · Rare 2 · Mythic 4 · Legendary 6 · Ultra 25" },
-  { key: "popular", label: "Most Popular", column: "Taken", info: "How many times other players took your donated plants from the Nursery." },
-  { key: "planted", label: "Most Planted", column: "Planted", info: "Every plant you've made." },
-  { key: "generous", label: "Most Generous", column: "Donated", info: "Every plant you've donated to the Nursery." },
+type BoardInfo = { key: Board; label: string; column: string; info: string };
+
+// Rarity boards, best first: each counts your own plants of that rarity.
+const BY_RARITY: BoardInfo[] = [...RARITIES].reverse().map((rarity) => ({
+  key: rarity,
+  label: RARITY_LABELS[rarity],
+  column: "Plants",
+  info: `Your own ${RARITY_LABELS[rarity]} plants you still have. Nursery copies don't count.`,
+}));
+
+/** The boards in the menu, in two groups: each board's name, its last column, and what the column's info says. */
+export const BOARD_GROUPS: { label: string; boards: BoardInfo[] }[] = [
+  {
+    label: "Overall",
+    boards: [
+      { key: "rarest", label: "Rarest Garden", column: "Points", info: "Sum of your 25 rarest plants.\nCommon 1 · Rare 2 · Mythic 4 · Legendary 6 · Ultra 25" },
+      { key: "plants", label: "Most Plants", column: "Plants", info: "Plants you drew and still have. Deleted plants and Nursery copies don't count." },
+      { key: "donated", label: "Most Donated", column: "Donated", info: "Plants you've donated to the Nursery." },
+      { key: "popular", label: "Most Popular", column: "Taken", info: "How many times other players took your donated plants from the Nursery." },
+    ],
+  },
+  { label: "By rarity", boards: BY_RARITY },
 ];
+
+export const BOARDS = BOARD_GROUPS.flatMap((group) => group.boards);
 
 export type BoardRow = { place: number; username: string; score: number; me: boolean };
 
